@@ -10,10 +10,16 @@ import android.os.Bundle
 import android.provider.Settings
 import android.text.TextUtils
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -22,22 +28,47 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.RadioButtonDefaults
+import androidx.compose.material3.RangeSlider
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import java.util.Locale
+import kotlin.math.cos
+import kotlin.math.roundToInt
+import kotlin.math.sin
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -57,14 +88,45 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.example.x5autoaccept.ui.theme.X5AutoAcceptTheme
 
+private enum class Screen {
+    MAIN,
+    WHITELIST,
+    BLACKLIST,
+}
+
+private data class AddressListEntry(
+    val id: Long,
+    val text: String,
+    val isEnabled: Boolean,
+)
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        getSharedPreferences("x5_auto_accept_prefs", MODE_PRIVATE).edit().remove("logs").apply()
         enableEdgeToEdge()
         setContent {
-            X5AutoAcceptTheme {
-                Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
-                    MainScreen(modifier = Modifier.padding(innerPadding))
+            val context = this
+            val systemDarkTheme = isSystemInDarkTheme()
+            var isDarkTheme by remember {
+                mutableStateOf(
+                    if (AppPrefs.hasDarkThemePreference(context)) AppPrefs.isDarkTheme(context) else systemDarkTheme
+                )
+            }
+            X5AutoAcceptTheme(darkTheme = isDarkTheme) {
+                Scaffold(
+                    modifier = Modifier.fillMaxSize(),
+                    containerColor = MaterialTheme.colorScheme.background
+                ) { innerPadding ->
+                    MainScreen(
+                        modifier = Modifier.padding(innerPadding),
+                        isDarkTheme = isDarkTheme,
+                        onToggleTheme = {
+                            val next = !isDarkTheme
+                            isDarkTheme = next
+                            AppPrefs.setDarkTheme(context, next)
+                        }
+                    )
                 }
             }
         }
@@ -72,28 +134,32 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun MainScreen(modifier: Modifier = Modifier) {
+private fun MainScreen(
+    modifier: Modifier = Modifier,
+    isDarkTheme: Boolean,
+    onToggleTheme: () -> Unit,
+) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
 
+    var currentScreen by remember { mutableStateOf(Screen.MAIN) }
     var isAutoAcceptEnabled by remember { mutableStateOf(AppPrefs.isAutoAcceptEnabled(context)) }
-    var targetPackage by remember { mutableStateOf(AppPrefs.getTargetPackage(context)) }
-    var minDelayInput by remember { mutableStateOf(formatDelay(AppPrefs.getMinDelaySec(context))) }
-    var maxDelayInput by remember { mutableStateOf(formatDelay(AppPrefs.getMaxDelaySec(context))) }
+    var delayRange by remember {
+        mutableStateOf(
+            roundDelaySec(AppPrefs.getMinDelaySec(context))..roundDelaySec(AppPrefs.getMaxDelaySec(context))
+        )
+    }
     var autoLockAfterAction by remember { mutableStateOf(AppPrefs.isAutoLockAfterAction(context)) }
     var acceptAllTestMode by remember { mutableStateOf(AppPrefs.isAcceptAllTestMode(context)) }
     var filterMode by remember { mutableStateOf(AppPrefs.getFilterMode(context)) }
     var maxDistanceInput by remember { mutableStateOf(formatDistance(AppPrefs.getMaxDistanceKm(context))) }
-    var routeProfile by remember { mutableStateOf(AppPrefs.getRouteProfile(context)) }
-    var newAddress by remember { mutableStateOf("") }
     var addresses by remember { mutableStateOf(AppPrefs.getAddresses(context)) }
-    var newBlacklistAddress by remember { mutableStateOf("") }
     var blacklist by remember { mutableStateOf(AppPrefs.getBlacklist(context)) }
-    var logs by remember { mutableStateOf(AppPrefs.getLogs(context)) }
     var accessibilityEnabled by remember { mutableStateOf(isAccessibilityServiceEnabled(context)) }
     var notificationEnabled by remember { mutableStateOf(isNotificationListenerEnabled(context)) }
     var fineLocationGranted by remember { mutableStateOf(hasFineLocationPermission(context)) }
     var backgroundLocationGranted by remember { mutableStateOf(hasBackgroundLocationPermission(context)) }
+    var permissionsExpanded by remember { mutableStateOf(false) }
 
     val locationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
@@ -104,17 +170,13 @@ private fun MainScreen(modifier: Modifier = Modifier) {
 
     fun refreshState() {
         isAutoAcceptEnabled = AppPrefs.isAutoAcceptEnabled(context)
-        targetPackage = AppPrefs.getTargetPackage(context)
-        minDelayInput = formatDelay(AppPrefs.getMinDelaySec(context))
-        maxDelayInput = formatDelay(AppPrefs.getMaxDelaySec(context))
+        delayRange = roundDelaySec(AppPrefs.getMinDelaySec(context))..roundDelaySec(AppPrefs.getMaxDelaySec(context))
         autoLockAfterAction = AppPrefs.isAutoLockAfterAction(context)
         acceptAllTestMode = AppPrefs.isAcceptAllTestMode(context)
         filterMode = AppPrefs.getFilterMode(context)
         maxDistanceInput = formatDistance(AppPrefs.getMaxDistanceKm(context))
-        routeProfile = AppPrefs.getRouteProfile(context)
         addresses = AppPrefs.getAddresses(context)
         blacklist = AppPrefs.getBlacklist(context)
-        logs = AppPrefs.getLogs(context)
         accessibilityEnabled = isAccessibilityServiceEnabled(context)
         notificationEnabled = isNotificationListenerEnabled(context)
         fineLocationGranted = hasFineLocationPermission(context)
@@ -131,6 +193,200 @@ private fun MainScreen(modifier: Modifier = Modifier) {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
+    when (currentScreen) {
+        Screen.WHITELIST -> {
+            BackHandler { currentScreen = Screen.MAIN }
+            AddressListScreen(
+                modifier = modifier,
+                title = "Белый список",
+                inputLabel = "Адрес магазина",
+                addButtonText = "Добавить",
+                items = addresses.map { AddressListEntry(it.id, it.address, it.isEnabled) },
+                onBack = { currentScreen = Screen.MAIN },
+                onAdd = { text ->
+                    addresses = AppPrefs.addAddress(context, text)
+                },
+                onToggle = { id, enabled ->
+                    addresses = AppPrefs.updateAddressEnabled(context, id, enabled)
+                },
+                onEdit = { id, text ->
+                    addresses = AppPrefs.updateAddressText(context, id, text)
+                },
+                onDelete = { id ->
+                    addresses = AppPrefs.removeAddress(context, id)
+                }
+            )
+        }
+
+        Screen.BLACKLIST -> {
+            BackHandler { currentScreen = Screen.MAIN }
+            AddressListScreen(
+                modifier = modifier,
+                title = "Чёрный список",
+                inputLabel = "Адрес для ЧС",
+                addButtonText = "Добавить в ЧС",
+                items = blacklist.map { AddressListEntry(it.id, it.text, it.isEnabled) },
+                onBack = { currentScreen = Screen.MAIN },
+                onAdd = { text ->
+                    blacklist = AppPrefs.addBlacklistItem(context, text)
+                },
+                onToggle = { id, enabled ->
+                    blacklist = AppPrefs.updateBlacklistItemEnabled(context, id, enabled)
+                },
+                onEdit = { id, text ->
+                    blacklist = AppPrefs.updateBlacklistItemText(context, id, text)
+                },
+                onDelete = { id ->
+                    blacklist = AppPrefs.removeBlacklistItem(context, id)
+                }
+            )
+        }
+
+        Screen.MAIN -> {
+            MainSettingsScreen(
+                modifier = modifier,
+                isDarkTheme = isDarkTheme,
+                onToggleTheme = onToggleTheme,
+                isAutoAcceptEnabled = isAutoAcceptEnabled,
+                onAutoAcceptEnabledChange = { checked ->
+                    isAutoAcceptEnabled = checked
+                    AppPrefs.setAutoAcceptEnabled(context, checked)
+                            },
+                delayRange = delayRange,
+                onDelayRangeChange = { delayRange = it },
+                onDelayRangeChangeFinished = {
+                    AppPrefs.setDelayRange(context, delayRange.start, delayRange.endInclusive)
+                    delayRange =
+                        roundDelaySec(AppPrefs.getMinDelaySec(context))..roundDelaySec(AppPrefs.getMaxDelaySec(context))
+                },
+                autoLockAfterAction = autoLockAfterAction,
+                onAutoLockAfterActionChange = { checked ->
+                    autoLockAfterAction = checked
+                    AppPrefs.setAutoLockAfterAction(context, checked)
+                },
+                acceptAllTestMode = acceptAllTestMode,
+                onAcceptAllTestModeChange = { checked ->
+                    acceptAllTestMode = checked
+                    AppPrefs.setAcceptAllTestMode(context, checked)
+                },
+                filterMode = filterMode,
+                onFilterModeChange = { mode ->
+                    filterMode = mode
+                    AppPrefs.setFilterMode(context, mode)
+                },
+                maxDistanceInput = maxDistanceInput,
+                onMaxDistanceInputChange = { maxDistanceInput = sanitizeDecimalInput(it) },
+                onSaveMaxDistance = {
+                    val parsed = parseDistance(maxDistanceInput, AppPrefs.getMaxDistanceKm(context))
+                    AppPrefs.setMaxDistanceKm(context, parsed)
+                    maxDistanceInput = formatDistance(AppPrefs.getMaxDistanceKm(context))
+                },
+
+                addresses = addresses,
+                blacklist = blacklist,
+                accessibilityEnabled = accessibilityEnabled,
+                notificationEnabled = notificationEnabled,
+                fineLocationGranted = fineLocationGranted,
+                backgroundLocationGranted = backgroundLocationGranted,
+                permissionsExpanded = permissionsExpanded,
+                onPermissionsExpandedChange = { permissionsExpanded = it },
+                onOpenWhitelist = { currentScreen = Screen.WHITELIST },
+                onOpenBlacklist = { currentScreen = Screen.BLACKLIST },
+                onOpenAccessibilitySettings = {
+                    context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                },
+                onOpenNotificationSettings = {
+                    context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                },
+                onRequestLocationPermission = {
+                    locationPermissionLauncher.launch(
+                        arrayOf(
+                            Manifest.permission.ACCESS_FINE_LOCATION,
+                            Manifest.permission.ACCESS_COARSE_LOCATION,
+                        )
+                    )
+                },
+                onRequestBackgroundLocationPermission = {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        locationPermissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_BACKGROUND_LOCATION))
+                    } else {
+                        locationPermissionLauncher.launch(
+                            arrayOf(
+                                Manifest.permission.ACCESS_FINE_LOCATION,
+                                Manifest.permission.ACCESS_COARSE_LOCATION,
+                            )
+                        )
+                    }
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun MainSettingsScreen(
+    modifier: Modifier,
+    isDarkTheme: Boolean,
+    onToggleTheme: () -> Unit,
+    isAutoAcceptEnabled: Boolean,
+    onAutoAcceptEnabledChange: (Boolean) -> Unit,
+    delayRange: ClosedFloatingPointRange<Float>,
+    onDelayRangeChange: (ClosedFloatingPointRange<Float>) -> Unit,
+    onDelayRangeChangeFinished: () -> Unit,
+    autoLockAfterAction: Boolean,
+    onAutoLockAfterActionChange: (Boolean) -> Unit,
+    acceptAllTestMode: Boolean,
+    onAcceptAllTestModeChange: (Boolean) -> Unit,
+    filterMode: String,
+    onFilterModeChange: (String) -> Unit,
+    maxDistanceInput: String,
+    onMaxDistanceInputChange: (String) -> Unit,
+    onSaveMaxDistance: () -> Unit,
+
+    addresses: List<StoreAddress>,
+    blacklist: List<AddressItem>,
+    accessibilityEnabled: Boolean,
+    notificationEnabled: Boolean,
+    fineLocationGranted: Boolean,
+    backgroundLocationGranted: Boolean,
+    permissionsExpanded: Boolean,
+    onPermissionsExpandedChange: (Boolean) -> Unit,
+    onOpenWhitelist: () -> Unit,
+    onOpenBlacklist: () -> Unit,
+    onOpenAccessibilitySettings: () -> Unit,
+    onOpenNotificationSettings: () -> Unit,
+    onRequestLocationPermission: () -> Unit,
+    onRequestBackgroundLocationPermission: () -> Unit,
+) {
+    val accentSwitchColors = SwitchDefaults.colors(
+        checkedThumbColor = Color.White,
+        checkedTrackColor = MaterialTheme.colorScheme.secondary,
+        checkedBorderColor = MaterialTheme.colorScheme.secondary,
+        uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        uncheckedTrackColor = MaterialTheme.colorScheme.surface,
+        uncheckedBorderColor = MaterialTheme.colorScheme.outline,
+    )
+    val accentCheckboxColors = CheckboxDefaults.colors(
+        checkedColor = MaterialTheme.colorScheme.secondary,
+        uncheckedColor = MaterialTheme.colorScheme.outline,
+        checkmarkColor = MaterialTheme.colorScheme.onSecondary,
+    )
+    val accentRadioColors = RadioButtonDefaults.colors(
+        selectedColor = MaterialTheme.colorScheme.secondary,
+        unselectedColor = MaterialTheme.colorScheme.outline,
+    )
+    val accentSliderColors = SliderDefaults.colors(
+        thumbColor = MaterialTheme.colorScheme.secondary,
+        activeTrackColor = MaterialTheme.colorScheme.secondary,
+        inactiveTrackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.25f),
+        activeTickColor = MaterialTheme.colorScheme.onSecondary,
+        inactiveTickColor = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    val allPermissionsGranted = accessibilityEnabled &&
+        notificationEnabled &&
+        fineLocationGranted &&
+        backgroundLocationGranted
+
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
@@ -138,86 +394,123 @@ private fun MainScreen(modifier: Modifier = Modifier) {
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            Text(
-                text = "X5 AutoAccept",
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold
-            )
-            Text(
-                text = "Легкий фоновый помощник для принятия заказов",
-                style = MaterialTheme.typography.bodyMedium
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Дороу питух",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f)
+                )
+                IconButton(onClick = onToggleTheme) {
+                    val iconColor = MaterialTheme.colorScheme.secondary
+                    val cutoutColor = MaterialTheme.colorScheme.background
+                    Canvas(modifier = Modifier.size(24.dp)) {
+                        if (isDarkTheme) {
+                            drawCircle(color = iconColor, radius = size.minDimension * 0.28f)
+                            val rayCount = 8
+                            val center = Offset(size.width / 2f, size.height / 2f)
+                            val innerR = size.minDimension * 0.40f
+                            val outerR = size.minDimension * 0.50f
+                            for (i in 0 until rayCount) {
+                                val angle = ((kotlin.math.PI * 2.0 * i) / rayCount - kotlin.math.PI / 2.0).toFloat()
+                                drawLine(
+                                    color = iconColor,
+                                    start = Offset(center.x + cos(angle) * innerR, center.y + sin(angle) * innerR),
+                                    end = Offset(center.x + cos(angle) * outerR, center.y + sin(angle) * outerR),
+                                    strokeWidth = size.minDimension * 0.08f,
+                                    cap = StrokeCap.Round
+                                )
+                            }
+                        } else {
+                            drawCircle(color = iconColor, radius = size.minDimension * 0.42f)
+                            drawCircle(
+                                color = cutoutColor,
+                                radius = size.minDimension * 0.36f,
+                                center = Offset(size.width * 0.64f, size.height * 0.36f)
+                            )
+                        }
+                    }
+                }
+            }
         }
 
         item {
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(text = "Разрешения и статус", style = MaterialTheme.typography.titleMedium)
-                    StatusRow(
-                        title = "AccessibilityService",
-                        enabled = accessibilityEnabled,
-                        buttonText = "Настройки Accessibility",
-                        onClick = {
-                            context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-                        }
+            Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.35f))
+        ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(text = "Автоприем заказов", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            text = if (isAutoAcceptEnabled) "Включен" else "Выключен",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                    Switch(
+                        checked = isAutoAcceptEnabled,
+                        onCheckedChange = onAutoAcceptEnabledChange,
+                        colors = accentSwitchColors
                     )
-                    StatusRow(
-                        title = "Доступ к уведомлениям",
-                        enabled = notificationEnabled,
-                        buttonText = "Доступ к уведомлениям",
-                        onClick = {
-                            context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-                        }
-                    )
-                    StatusRow(
-                        title = "Геолокация (основная)",
-                        enabled = fineLocationGranted,
-                        buttonText = "Разрешить геолокацию",
-                        onClick = {
-                            locationPermissionLauncher.launch(
-                                arrayOf(
-                                    Manifest.permission.ACCESS_FINE_LOCATION,
-                                    Manifest.permission.ACCESS_COARSE_LOCATION,
-                                )
-                            )
-                        }
-                    )
-                    StatusRow(
-                        title = "Геолокация в фоне",
-                        enabled = backgroundLocationGranted,
-                        buttonText = "Разрешить фоновую гео",
-                        onClick = {
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                                locationPermissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_BACKGROUND_LOCATION))
-                            } else {
-                                locationPermissionLauncher.launch(
-                                    arrayOf(
-                                        Manifest.permission.ACCESS_FINE_LOCATION,
-                                        Manifest.permission.ACCESS_COARSE_LOCATION,
-                                    )
-                                )
-                            }
-                        }
-                    )
-                    HorizontalDivider()
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(text = "Автоприем заказов", style = MaterialTheme.typography.titleMedium)
+                }
+            }
+        }
+
+        if (!allPermissionsGranted || permissionsExpanded) {
+            item {
+                Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.35f))
+        ) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             Text(
-                                text = if (isAutoAcceptEnabled) "Включен" else "Выключен",
-                                style = MaterialTheme.typography.bodySmall
+                                text = "Разрешения и статус",
+                                style = MaterialTheme.typography.titleMedium,
+                                modifier = Modifier.weight(1f)
                             )
-                        }
-                        Switch(
-                            checked = isAutoAcceptEnabled,
-                            onCheckedChange = { checked ->
-                                isAutoAcceptEnabled = checked
-                                AppPrefs.setAutoAcceptEnabled(context, checked)
-                                logs = AppPrefs.getLogs(context)
+                            if (allPermissionsGranted) {
+                                TextButton(onClick = { onPermissionsExpandedChange(false) }) {
+                                    Text("Скрыть", color = MaterialTheme.colorScheme.secondary)
+                                }
                             }
+                        }
+                        StatusRow(
+                            title = "AccessibilityService",
+                            enabled = accessibilityEnabled,
+                            buttonText = "Настройки Accessibility",
+                            onClick = onOpenAccessibilitySettings
+                        )
+                        StatusRow(
+                            title = "Доступ к уведомлениям",
+                            enabled = notificationEnabled,
+                            buttonText = "Доступ к уведомлениям",
+                            onClick = onOpenNotificationSettings
+                        )
+                        StatusRow(
+                            title = "Геолокация (основная)",
+                            enabled = fineLocationGranted,
+                            buttonText = "Разрешить геолокацию",
+                            onClick = onRequestLocationPermission
+                        )
+                        StatusRow(
+                            title = "Геолокация в фоне",
+                            enabled = backgroundLocationGranted,
+                            buttonText = "Разрешить фоновую гео",
+                            onClick = onRequestBackgroundLocationPermission
                         )
                     }
                 }
@@ -225,76 +518,32 @@ private fun MainScreen(modifier: Modifier = Modifier) {
         }
 
         item {
-            Card(modifier = Modifier.fillMaxWidth()) {
+            Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.35f))
+        ) {
                 Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(text = "Настройки", style = MaterialTheme.typography.titleMedium)
-                    OutlinedTextField(
-                        value = targetPackage,
-                        onValueChange = { targetPackage = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        label = { Text("Пакет приложения X5") },
-                        placeholder = { Text("например, ru.x5.courier") },
-                        singleLine = true
+                    Text(
+                        text = "Задержка клика: от ${formatDelay(delayRange.start)} до ${formatDelay(delayRange.endInclusive)} сек",
+                        style = MaterialTheme.typography.bodyMedium
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = {
-                            AppPrefs.setTargetPackage(context, targetPackage)
-                            targetPackage = AppPrefs.getTargetPackage(context)
-                        }) {
-                            Text("Сохранить")
-                        }
-                        TextButton(onClick = {
-                            AppPrefs.setTargetPackage(context, "com.x5.courierapp")
-                            targetPackage = AppPrefs.getTargetPackage(context)
-                        }) {
-                            Text("По умолчанию")
-                        }
-                    }
-
-                    Text(text = "Задержка клика (сек)")
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("от")
-                        Spacer(modifier = Modifier.width(8.dp))
-                        OutlinedTextField(
-                            value = minDelayInput,
-                            onValueChange = { minDelayInput = sanitizeDecimalInput(it) },
-                            modifier = Modifier.width(88.dp),
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("до")
-                        Spacer(modifier = Modifier.width(8.dp))
-                        OutlinedTextField(
-                            value = maxDelayInput,
-                            onValueChange = { maxDelayInput = sanitizeDecimalInput(it) },
-                            modifier = Modifier.width(88.dp),
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("сек")
-                    }
-                    OutlinedButton(onClick = {
-                        val minDelay = parseDelay(minDelayInput, AppPrefs.getMinDelaySec(context))
-                        val maxDelay = parseDelay(maxDelayInput, AppPrefs.getMaxDelaySec(context))
-                        AppPrefs.setDelayRange(context, minDelay, maxDelay)
-                        minDelayInput = formatDelay(AppPrefs.getMinDelaySec(context))
-                        maxDelayInput = formatDelay(AppPrefs.getMaxDelaySec(context))
-                    }) {
-                        Text("Сохранить задержку")
-                    }
+                    RangeSlider(
+                        value = delayRange,
+                        onValueChange = { range ->
+                            onDelayRangeChange(roundDelaySec(range.start)..roundDelaySec(range.endInclusive))
+                        },
+                        valueRange = 0.5f..10.0f,
+                        onValueChangeFinished = onDelayRangeChangeFinished,
+                        colors = accentSliderColors
+                    )
 
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(
                             checked = autoLockAfterAction,
-                            onCheckedChange = { checked ->
-                                autoLockAfterAction = checked
-                                AppPrefs.setAutoLockAfterAction(context, checked)
-                            }
+                            onCheckedChange = onAutoLockAfterActionChange,
+                            colors = accentCheckboxColors
                         )
                         Text("Блокировать экран обратно после проверки")
                     }
@@ -304,19 +553,15 @@ private fun MainScreen(modifier: Modifier = Modifier) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         RadioButton(
                             selected = filterMode == AppPrefs.FILTER_MODE_WHITELIST,
-                            onClick = {
-                                filterMode = AppPrefs.FILTER_MODE_WHITELIST
-                                AppPrefs.setFilterMode(context, filterMode)
-                            }
+                            onClick = { onFilterModeChange(AppPrefs.FILTER_MODE_WHITELIST) },
+                            colors = accentRadioColors
                         )
                         Text("По списку")
                         Spacer(modifier = Modifier.width(12.dp))
                         RadioButton(
                             selected = filterMode == AppPrefs.FILTER_MODE_DISTANCE,
-                            onClick = {
-                                filterMode = AppPrefs.FILTER_MODE_DISTANCE
-                                AppPrefs.setFilterMode(context, filterMode)
-                            }
+                            onClick = { onFilterModeChange(AppPrefs.FILTER_MODE_DISTANCE) },
+                            colors = accentRadioColors
                         )
                         Text("По расстоянию")
                     }
@@ -326,134 +571,224 @@ private fun MainScreen(modifier: Modifier = Modifier) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             OutlinedTextField(
                                 value = maxDistanceInput,
-                                onValueChange = { maxDistanceInput = sanitizeDecimalInput(it) },
+                                onValueChange = onMaxDistanceInputChange,
                                 modifier = Modifier.width(120.dp),
                                 singleLine = true,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                shape = RoundedCornerShape(14.dp),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedTextColor = Color.White,
+                                    unfocusedTextColor = Color.White,
+                                    focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                                    focusedBorderColor = MaterialTheme.colorScheme.secondary,
+                                    unfocusedBorderColor = MaterialTheme.colorScheme.secondary.copy(alpha = 0.7f),
+                                    cursorColor = MaterialTheme.colorScheme.secondary,
+                                )
                             )
                             Spacer(modifier = Modifier.width(8.dp))
-                            OutlinedButton(onClick = {
-                                val parsed = parseDistance(maxDistanceInput, AppPrefs.getMaxDistanceKm(context))
-                                AppPrefs.setMaxDistanceKm(context, parsed)
-                                maxDistanceInput = formatDistance(AppPrefs.getMaxDistanceKm(context))
-                            }) {
+                            Button(onClick = onSaveMaxDistance) {
                                 Text("Сохранить")
                             }
                         }
-                        Text(text = "Профиль маршрута")
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            RadioButton(
-                                selected = routeProfile == AppPrefs.ROUTE_PROFILE_FOOT,
-                                onClick = {
-                                    routeProfile = AppPrefs.ROUTE_PROFILE_FOOT
-                                    AppPrefs.setRouteProfile(context, routeProfile)
-                                }
-                            )
-                            Text("Пешком / Вело")
-                            Spacer(modifier = Modifier.width(12.dp))
-                            RadioButton(
-                                selected = routeProfile == AppPrefs.ROUTE_PROFILE_DRIVING,
-                                onClick = {
-                                    routeProfile = AppPrefs.ROUTE_PROFILE_DRIVING
-                                    AppPrefs.setRouteProfile(context, routeProfile)
-                                }
-                            )
-                            Text("Авто")
-                        }
-                    }
-
-                    HorizontalDivider()
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Тест: принимать любые заказы (игнорировать адреса)",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.error,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Text(
-                                text = "Временный режим для проверки автоклика",
-                                style = MaterialTheme.typography.bodySmall
-                            )
-                        }
-                        Switch(
-                            checked = acceptAllTestMode,
-                            onCheckedChange = { checked ->
-                                acceptAllTestMode = checked
-                                AppPrefs.setAcceptAllTestMode(context, checked)
-                            }
-                        )
                     }
                 }
+            }
+        }
+
+        if (filterMode == AppPrefs.FILTER_MODE_DISTANCE) {
+            item {
+                ListEntryCard(
+                    title = "Чёрный список",
+                    subtitle = "Активно: ${blacklist.count { it.isEnabled }} из ${blacklist.size}",
+                    onClick = onOpenBlacklist
+                )
+            }
+        }
+
+        if (filterMode == AppPrefs.FILTER_MODE_WHITELIST) {
+            item {
+                ListEntryCard(
+                    title = "Белый список",
+                    subtitle = "Активно: ${addresses.count { it.isEnabled }} из ${addresses.size}",
+                    onClick = onOpenWhitelist
+                )
             }
         }
 
         item {
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(text = "Чёрный список (игнорировать всегда)", style = MaterialTheme.typography.titleMedium)
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        OutlinedTextField(
-                            value = newBlacklistAddress,
-                            onValueChange = { newBlacklistAddress = it },
-                            modifier = Modifier.weight(1f),
-                            label = { Text("Адрес для ЧС") },
-                            singleLine = true
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Button(onClick = {
-                            val trimmed = newBlacklistAddress.trim()
-                            if (trimmed.isNotEmpty()) {
-                                blacklist = AppPrefs.addBlacklistItem(context, trimmed)
-                                newBlacklistAddress = ""
-                            }
-                        }) {
-                            Text("Добавить в ЧС")
-                        }
-                    }
-                }
-            }
-        }
-
-        items(blacklist, key = { "bl_${it.id}" }) { item ->
-            Card(modifier = Modifier.fillMaxWidth()) {
+            Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.6f))
+        ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                        .padding(12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Checkbox(
-                        checked = item.isEnabled,
-                        onCheckedChange = { checked ->
-                            blacklist = AppPrefs.updateBlacklistItemEnabled(context, item.id, checked)
-                        }
-                    )
-                    Text(
-                        text = item.text,
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(horizontal = 8.dp)
-                    )
-                    TextButton(onClick = {
-                        blacklist = AppPrefs.removeBlacklistItem(context, item.id)
-                    }) {
-                        Text("Удалить")
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Тест",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.error,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = "Игнорируются все фильтры",
+                            style = MaterialTheme.typography.bodySmall
+                        )
                     }
+                    Switch(
+                        checked = acceptAllTestMode,
+                        onCheckedChange = onAcceptAllTestModeChange,
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = MaterialTheme.colorScheme.onError,
+                            checkedTrackColor = MaterialTheme.colorScheme.error,
+                            checkedBorderColor = MaterialTheme.colorScheme.error,
+                        )
+                    )
                 }
             }
         }
 
         item {
-            Card(modifier = Modifier.fillMaxWidth()) {
+            if (allPermissionsGranted && !permissionsExpanded) {
+                TextButton(
+                    onClick = { onPermissionsExpandedChange(true) },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Системные права (все активны)", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ListEntryCard(
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit,
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.35f))
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(text = title, style = MaterialTheme.typography.titleMedium)
+                Text(text = subtitle, style = MaterialTheme.typography.bodySmall)
+            }
+            Text(
+                text = ">",
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AddressListScreen(
+    modifier: Modifier,
+    title: String,
+    inputLabel: String,
+    addButtonText: String,
+    items: List<AddressListEntry>,
+    onBack: () -> Unit,
+    onAdd: (String) -> Unit,
+    onToggle: (Long, Boolean) -> Unit,
+    onEdit: (Long, String) -> Unit,
+    onDelete: (Long) -> Unit,
+) {
+    var newAddress by remember { mutableStateOf("") }
+    var editingItem by remember { mutableStateOf<AddressListEntry?>(null) }
+    var editingText by remember { mutableStateOf("") }
+
+    if (editingItem != null) {
+        AlertDialog(
+            onDismissRequest = { editingItem = null },
+            title = { Text("Редактировать адрес") },
+            text = {
+                OutlinedTextField(
+                    value = editingText,
+                    onValueChange = { editingText = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text("Адрес") },
+                    shape = RoundedCornerShape(14.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = Color.White,
+                        unfocusedTextColor = Color.White,
+                        focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                        focusedBorderColor = MaterialTheme.colorScheme.secondary,
+                        unfocusedBorderColor = MaterialTheme.colorScheme.secondary.copy(alpha = 0.7f),
+                        focusedLabelColor = MaterialTheme.colorScheme.secondary,
+                        unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        cursorColor = MaterialTheme.colorScheme.secondary,
+                    )
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val item = editingItem ?: return@TextButton
+                    val trimmed = editingText.trim()
+                    if (trimmed.isNotEmpty()) {
+                        onEdit(item.id, trimmed)
+                        editingItem = null
+                    }
+                }) {
+                    Text("Сохранить")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { editingItem = null }) {
+                    Text("Отмена")
+                }
+            }
+        )
+    }
+
+    Column(modifier = modifier.fillMaxSize()) {
+        TopAppBar(
+            title = { Text(title) },
+            navigationIcon = {
+                TextButton(onClick = onBack) {
+                    Text("< Назад", color = Color.White)
+                }
+            },
+            colors = TopAppBarDefaults.topAppBarColors(
+                containerColor = MaterialTheme.colorScheme.surface,
+                titleContentColor = Color.White,
+                navigationIconContentColor = Color.White,
+            )
+        )
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+
+        item {
+            Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.35f))
+        ) {
                 Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(text = "Белый список адресов", style = MaterialTheme.typography.titleMedium)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically
@@ -462,26 +797,52 @@ private fun MainScreen(modifier: Modifier = Modifier) {
                             value = newAddress,
                             onValueChange = { newAddress = it },
                             modifier = Modifier.weight(1f),
-                            label = { Text("Адрес магазина") },
-                            singleLine = true
+                            label = { Text(inputLabel) },
+                            singleLine = true,
+                            shape = RoundedCornerShape(14.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedTextColor = Color.White,
+                                unfocusedTextColor = Color.White,
+                                focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                                focusedBorderColor = MaterialTheme.colorScheme.secondary,
+                                unfocusedBorderColor = MaterialTheme.colorScheme.secondary.copy(alpha = 0.7f),
+                                focusedLabelColor = MaterialTheme.colorScheme.secondary,
+                                unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                cursorColor = MaterialTheme.colorScheme.secondary,
+                            )
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Button(onClick = {
                             val trimmed = newAddress.trim()
                             if (trimmed.isNotEmpty()) {
-                                addresses = AppPrefs.addAddress(context, trimmed)
+                                onAdd(trimmed)
                                 newAddress = ""
                             }
                         }) {
-                            Text("Добавить")
+                            Text(addButtonText)
                         }
                     }
                 }
             }
         }
 
-        items(addresses, key = { "wl_${it.id}" }) { address ->
-            Card(modifier = Modifier.fillMaxWidth()) {
+        if (items.isEmpty()) {
+            item {
+                Text(
+                    text = "Список пуст",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+
+        items(items, key = { it.id }) { item ->
+            Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.35f))
+        ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -489,66 +850,40 @@ private fun MainScreen(modifier: Modifier = Modifier) {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Checkbox(
-                        checked = address.isEnabled,
-                        onCheckedChange = { checked ->
-                            addresses = AppPrefs.updateAddressEnabled(context, address.id, checked)
-                        }
+                        checked = item.isEnabled,
+                        onCheckedChange = { checked -> onToggle(item.id, checked) },
+                        colors = CheckboxDefaults.colors(
+                            checkedColor = MaterialTheme.colorScheme.secondary,
+                            uncheckedColor = MaterialTheme.colorScheme.outline,
+                            checkmarkColor = MaterialTheme.colorScheme.onSecondary,
+                        )
                     )
                     Text(
-                        text = address.address,
+                        text = item.text,
                         modifier = Modifier
                             .weight(1f)
                             .padding(horizontal = 8.dp)
                     )
-                    TextButton(onClick = {
-                        addresses = AppPrefs.removeAddress(context, address.id)
+                    IconButton(onClick = {
+                        editingItem = item
+                        editingText = item.text
                     }) {
-                        Text("Удалить")
-                    }
-                }
-            }
-        }
-
-        item {
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "Журнал событий",
-                            style = MaterialTheme.typography.titleMedium,
-                            modifier = Modifier.weight(1f)
+                        Icon(
+                            imageVector = Icons.Default.Edit,
+                            contentDescription = "Редактировать"
                         )
-                        TextButton(onClick = {
-                            AppPrefs.clearLogs(context)
-                            logs = emptyList()
-                        }) {
-                            Text("Очистить")
-                        }
                     }
-                    if (logs.isEmpty()) {
-                        Text("Пока пусто", style = MaterialTheme.typography.bodySmall)
-                    } else {
-                        logs.forEach { entry ->
-                            Text(
-                                text = "${entry.time} — ${entry.message}",
-                                style = MaterialTheme.typography.bodySmall
-                            )
-                        }
+                    IconButton(onClick = { onDelete(item.id) }) {
+                        Icon(
+                            imageVector = Icons.Default.Delete,
+                            contentDescription = "Удалить",
+                            tint = MaterialTheme.colorScheme.error
+                        )
                     }
                 }
             }
         }
-
-        item {
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = "Подсказка: оставьте пакет пустым, если не знаете точное имя. Тогда сервис будет реагировать на пакеты X5/Пятёрочка или текст «новый заказ».",
-                style = MaterialTheme.typography.bodySmall
-            )
-        }
+    }
     }
 }
 
@@ -568,10 +903,22 @@ private fun StatusRow(
                 fontWeight = FontWeight.SemiBold
             )
         }
-        OutlinedButton(onClick = onClick) {
+        OutlinedButton(
+            onClick = onClick,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary),
+            colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.secondary)
+        ) {
             Text(buttonText)
         }
     }
+}
+
+private fun roundDelaySec(value: Float): Float {
+    return (value * 100f).roundToInt() / 100f
+}
+
+private fun formatDelay(value: Float): String {
+    return String.format(Locale.US, "%.2f", value)
 }
 
 private fun sanitizeDecimalInput(value: String): String {
@@ -583,14 +930,6 @@ private fun sanitizeDecimalInput(value: String): String {
     val before = filtered.substring(0, firstDot + 1)
     val after = filtered.substring(firstDot + 1).replace(".", "")
     return before + after
-}
-
-private fun parseDelay(value: String, fallback: Float): Float {
-    return value.toFloatOrNull() ?: fallback
-}
-
-private fun formatDelay(value: Float): String {
-    return if (value % 1f == 0f) value.toInt().toString() else String.format("%.1f", value)
 }
 
 private fun parseDistance(value: String, fallback: Float): Float {
@@ -622,12 +961,13 @@ private fun isAccessibilityServiceEnabled(context: Context): Boolean {
     val enabledServices = Settings.Secure.getString(
         context.contentResolver,
         Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
-    ) ?: return false
-    val expected = ComponentName(context, OrderAccessibilityService::class.java).flattenToString()
-    return TextUtils.SimpleStringSplitter(':').apply { setString(enabledServices) }.any { component ->
-        component.equals(expected, ignoreCase = true) ||
-            component.contains(context.packageName) && component.contains(OrderAccessibilityService::class.java.simpleName)
+    ).orEmpty()
+    if (enabledServices.isBlank()) {
+        return false
     }
+    val expected = ComponentName(context, OrderAccessibilityService::class.java).flattenToString()
+    return TextUtils.SimpleStringSplitter(':').apply { setString(enabledServices) }
+        .any { it.equals(expected, ignoreCase = true) || it.contains(context.packageName) }
 }
 
 private fun isNotificationListenerEnabled(context: Context): Boolean {

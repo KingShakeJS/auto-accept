@@ -1,53 +1,78 @@
 package com.example.x5autoaccept.ui.theme
 
 import android.app.Activity
-import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
 
 private val DarkColorScheme = darkColorScheme(
-    primary = Purple80,
-    secondary = PurpleGrey80,
-    tertiary = Pink80
+    primary = X5NightAccent,
+    onPrimary = X5NightText,
+    primaryContainer = X5NightSurface,
+    onPrimaryContainer = X5NightText,
+    secondary = X5NightAccent,
+    onSecondary = X5NightBackground,
+    secondaryContainer = X5NightSurface,
+    onSecondaryContainer = X5NightText,
+    tertiary = X5NightAccent,
+    onTertiary = X5NightBackground,
+    background = X5NightBackground,
+    onBackground = X5NightText,
+    surface = X5NightSurface,
+    onSurface = X5NightText,
+    surfaceVariant = X5NightField,
+    onSurfaceVariant = X5NightSecondaryText,
+    outline = X5NightAccent.copy(alpha = 0.35f),
+    error = Color(0xFFFF6B6B),
+    onError = Color.White,
 )
 
 private val LightColorScheme = lightColorScheme(
-    primary = Purple40,
-    secondary = PurpleGrey40,
-    tertiary = Pink40
-
-    /* Other default colors to override
-    background = Color(0xFFFFFBFE),
-    surface = Color(0xFFFFFBFE),
-    onPrimary = Color.White,
-    onSecondary = Color.White,
-    onTertiary = Color.White,
-    onBackground = Color(0xFF1C1B1F),
-    onSurface = Color(0xFF1C1B1F),
-    */
+    primary = X5Lime,
+    onPrimary = X5DarkGreen,
+    primaryContainer = X5DarkGreen,
+    onPrimaryContainer = Color.White,
+    secondary = X5Lime,
+    onSecondary = X5DarkGreen,
+    secondaryContainer = X5DarkGreen,
+    onSecondaryContainer = Color.White,
+    tertiary = X5Lime,
+    onTertiary = X5DarkGreen,
+    background = X5Green,
+    onBackground = Color.White,
+    surface = X5DarkGreen,
+    onSurface = Color.White,
+    surfaceVariant = X5DarkGreen,
+    onSurfaceVariant = X5SoftText,
+    outline = X5Lime.copy(alpha = 0.4f),
+    error = Color(0xFFFF6B6B),
+    onError = Color.White,
 )
 
 @Composable
 fun X5AutoAcceptTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
-    // Dynamic color is available on Android 12+
-    dynamicColor: Boolean = true,
-    content: @Composable () -> Unit
+    content: @Composable () -> Unit,
 ) {
-    val colorScheme = when {
-        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            val context = LocalContext.current
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+    val colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme
+    val view = LocalView.current
+    if (!view.isInEditMode) {
+        SideEffect {
+            val window = (view.context as? Activity)?.window ?: return@SideEffect
+            window.statusBarColor = colorScheme.background.toArgb()
+            window.navigationBarColor = colorScheme.background.toArgb()
+            WindowCompat.getInsetsController(window, view).apply {
+                isAppearanceLightStatusBars = false
+                isAppearanceLightNavigationBars = false
+            }
         }
-
-        darkTheme -> DarkColorScheme
-        else -> LightColorScheme
     }
 
     MaterialTheme(

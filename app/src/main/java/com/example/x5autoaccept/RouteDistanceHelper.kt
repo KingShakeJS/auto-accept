@@ -27,13 +27,12 @@ object RouteDistanceHelper {
     fun calculateDistanceKm(context: Context, address: String): RouteDistanceResult? {
         val courierLocation = getCourierLocation(context) ?: return null
         val shopCoords = getShopCoordinates(context, address) ?: return null
-        val routeProfile = AppPrefs.getRouteProfile(context)
         val osrmDistanceKm = getOsrmDistanceKm(
             courierLat = courierLocation.latitude,
             courierLon = courierLocation.longitude,
             shopLat = shopCoords.first,
             shopLon = shopCoords.second,
-            routeProfile = routeProfile,
+            routeProfile = AppPrefs.ROUTE_PROFILE_FOOT,
         )
         if (osrmDistanceKm != null) {
             return RouteDistanceResult(distanceKm = osrmDistanceKm, usedFallback = false)
@@ -199,11 +198,7 @@ object RouteDistanceHelper {
         routeProfile: String,
     ): Double? {
         return runCatching {
-            val safeProfile = if (routeProfile == AppPrefs.ROUTE_PROFILE_DRIVING) {
-                AppPrefs.ROUTE_PROFILE_DRIVING
-            } else {
-                AppPrefs.ROUTE_PROFILE_FOOT
-            }
+            val safeProfile = AppPrefs.ROUTE_PROFILE_FOOT
             val url = URL(
                 "https://router.project-osrm.org/route/v1/$safeProfile/$courierLon,$courierLat;$shopLon,$shopLat?overview=false"
             )

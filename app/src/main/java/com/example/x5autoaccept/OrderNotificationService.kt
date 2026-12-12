@@ -19,14 +19,13 @@ class OrderNotificationService : NotificationListenerService() {
             return
         }
 
-        AppPrefs.appendLog(context, "Получен пуш от X5, открываю...")
+        android.util.Log.d("X5AutoAccept", "Получен пуш от X5, открываю...")
         wakeScreen()
         launchWakeActivity(notification)
     }
 
     private fun shouldHandleNotification(sbn: StatusBarNotification): Boolean {
-        val context = applicationContext
-        val targetPackage = AppPrefs.getTargetPackage(context).trim().ifBlank { "com.x5.courierapp" }
+        val targetPackage = "com.x5.courierapp"
         val packageName = sbn.packageName.orEmpty()
         if (packageName == targetPackage) {
             return true

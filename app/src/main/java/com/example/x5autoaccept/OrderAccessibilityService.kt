@@ -80,6 +80,32 @@ class OrderAccessibilityService : AccessibilityService() {
         lastHandledAtMs = now
 
         val context = applicationContext
+        val displayAddress = address.ifBlank { "адрес не распознан" }
+        if (AppPrefs.isAcceptAllTestMode(this)) {
+            val minDelayMs = (AppPrefs.getMinDelaySec(context) * 1000f).toLong().coerceAtLeast(0L)
+            val maxDelayMs = (AppPrefs.getMaxDelaySec(context) * 1000f).toLong().coerceAtLeast(minDelayMs)
+            val delayMs = if (maxDelayMs > minDelayMs) {
+                Random.nextLong(minDelayMs, maxDelayMs + 1L)
+            } else {
+                minDelayMs
+            }
+            handler.postDelayed({
+                val clicked = clickAcceptButton()
+                if (clicked) {
+                    android.util.Log.d("X5AutoAccept", "ТЕСТ (принят): $displayAddress")
+                    if (AppPrefs.isAutoLockAfterAction(context)) {
+                        handler.postDelayed({
+                            lockScreenIfPossible()
+                        }, 2000L)
+                    }
+                } else {
+                    android.util.Log.d("X5AutoAccept", "ТЕСТ (не удалось нажать): $displayAddress")
+                }
+                handler.postDelayed({ isProcessing.set(false) }, 15_000L)
+            }, delayMs)
+            return
+        }
+
         val minDelayMs = (AppPrefs.getMinDelaySec(context) * 1000f).toLong().coerceAtLeast(0L)
         val maxDelayMs = (AppPrefs.getMaxDelaySec(context) * 1000f).toLong().coerceAtLeast(minDelayMs)
         val delayMs = if (maxDelayMs > minDelayMs) {
@@ -88,51 +114,26 @@ class OrderAccessibilityService : AccessibilityService() {
             minDelayMs
         }
 
-        val displayAddress = address.ifBlank { "адрес не распознан" }
-        val normalizedAddress = AppPrefs.normalizeAddress(address)
-        if (AppPrefs.isAcceptAllTestMode(context)) {
-            handler.postDelayed({
-                val clicked = clickAcceptButton()
-                if (clicked) {
-                    AppPrefs.appendLog(context, "ТЕСТ (принят): $displayAddress")
-                    if (AppPrefs.isAutoLockAfterAction(context)) {
-                        handler.postDelayed({
-                            lockScreenIfPossible()
-                        }, 2000L)
-                    }
-                } else {
-                    AppPrefs.appendLog(context, "ТЕСТ (не удалось нажать): $displayAddress")
-                }
-                handler.postDelayed({ isProcessing.set(false) }, 15_000L)
-            }, delayMs)
-            return
-        }
-
-        val isBlacklisted = normalizedAddress.isNotEmpty() && AppPrefs.getBlacklist(context)
-            .asSequence()
-            .filter { it.isEnabled }
-            .map { AppPrefs.normalizeAddress(it.text) }
-            .filter { it.isNotEmpty() }
-            .any { candidate ->
-                normalizedAddress.contains(candidate) || candidate.contains(normalizedAddress)
-            }
-
-        if (isBlacklisted) {
-            AppPrefs.appendLog(context, "Пропущен (Чёрный список): $displayAddress")
-            if (AppPrefs.isAutoLockAfterAction(context)) {
-                handler.postDelayed({
-                    lockScreenIfPossible()
-                }, 3000L)
-            }
-            handler.postDelayed({ isProcessing.set(false) }, 15_000L)
-            return
-        }
-
         val filterMode = AppPrefs.getFilterMode(context)
         if (filterMode == AppPrefs.FILTER_MODE_DISTANCE) {
+            val isBlacklisted = AppPrefs.getBlacklist(context)
+                .asSequence()
+                .filter { it.isEnabled }
+                .any { item -> isAddressMatch(address, item.text) }
+
+            if (isBlacklisted) {
+                android.util.Log.d("X5AutoAccept", "Пропущен (Чёрный список): $displayAddress")
+                if (AppPrefs.isAutoLockAfterAction(context)) {
+                    handler.postDelayed({
+                        lockScreenIfPossible()
+                    }, 3000L)
+                }
+                handler.postDelayed({ isProcessing.set(false) }, 15_000L)
+                return
+            }
             val distanceResult = RouteDistanceHelper.calculateDistanceKm(context, address)
             if (distanceResult == null) {
-                AppPrefs.appendLog(context, "Пропущен (нет гео/маршрута): $displayAddress")
+                android.util.Log.d("X5AutoAccept", "Пропущен (нет гео/маршрута): $displayAddress")
                 if (AppPrefs.isAutoLockAfterAction(context)) {
                     handler.postDelayed({
                         lockScreenIfPossible()
@@ -151,14 +152,14 @@ class OrderAccessibilityService : AccessibilityService() {
                     val limitText = String.format(java.util.Locale.US, "%.1f", maxDistanceKm)
                     if (clicked) {
                         val suffix = if (distanceResult.usedFallback) " ~" else ""
-                        AppPrefs.appendLog(context, "Принят (путь $distanceText км$suffix <= $limitText км): $displayAddress")
+                        android.util.Log.d("X5AutoAccept", "Принят (путь $distanceText км$suffix <= $limitText км): $displayAddress")
                         if (AppPrefs.isAutoLockAfterAction(context)) {
                             handler.postDelayed({
                                 lockScreenIfPossible()
                             }, 2000L)
                         }
                     } else {
-                        AppPrefs.appendLog(context, "Не удалось нажать «Принять»: $displayAddress")
+                        android.util.Log.d("X5AutoAccept", "Не удалось нажать «Принять»: $displayAddress")
                     }
                     handler.postDelayed({ isProcessing.set(false) }, 15_000L)
                 }, delayMs)
@@ -166,7 +167,7 @@ class OrderAccessibilityService : AccessibilityService() {
                 val distanceText = String.format(java.util.Locale.US, "%.2f", distanceKm)
                 val limitText = String.format(java.util.Locale.US, "%.1f", maxDistanceKm)
                 val suffix = if (distanceResult.usedFallback) " ~" else ""
-                AppPrefs.appendLog(context, "Пропущен (путь $distanceText км$suffix > $limitText км): $displayAddress")
+                android.util.Log.d("X5AutoAccept", "Пропущен (путь $distanceText км$suffix > $limitText км): $displayAddress")
                 if (AppPrefs.isAutoLockAfterAction(context)) {
                     handler.postDelayed({
                         lockScreenIfPossible()
@@ -177,34 +178,30 @@ class OrderAccessibilityService : AccessibilityService() {
             return
         }
 
-        val activeAddresses = AppPrefs.getAddresses(context)
+        val isMatch = AppPrefs.getAddresses(context)
+            .asSequence()
             .filter { it.isEnabled }
-            .map { AppPrefs.normalizeAddress(it.address) }
-            .filter { it.isNotEmpty() }
-
-        val isMatch = normalizedAddress.isNotEmpty() && activeAddresses.any { candidate ->
-            normalizedAddress.contains(candidate) || candidate.contains(normalizedAddress)
-        }
+            .any { item -> isAddressMatch(address, item.address) }
 
         if (isMatch) {
             handler.postDelayed({
                 val clicked = clickAcceptButton()
                 if (clicked) {
-                    AppPrefs.appendLog(context, "Принят: $displayAddress")
+                    android.util.Log.d("X5AutoAccept", "Принят: $displayAddress")
                     if (AppPrefs.isAutoLockAfterAction(context)) {
                         handler.postDelayed({
                             lockScreenIfPossible()
                         }, 2000L)
                     }
                 } else {
-                    AppPrefs.appendLog(context, "Не удалось нажать «Принять»: $displayAddress")
+                    android.util.Log.d("X5AutoAccept", "Не удалось нажать «Принять»: $displayAddress")
                 }
                 handler.postDelayed({ isProcessing.set(false) }, 15_000L)
             }, delayMs)
             return
         }
 
-        AppPrefs.appendLog(context, "Пропущен (не в белом списке): $displayAddress")
+        android.util.Log.d("X5AutoAccept", "Пропущен (не в белом списке): $displayAddress")
         if (AppPrefs.isAutoLockAfterAction(context)) {
             handler.postDelayed({
                 lockScreenIfPossible()
@@ -258,6 +255,36 @@ class OrderAccessibilityService : AccessibilityService() {
             return normalizedAddress
         }
         return AppPrefs.normalizeAddress(texts.take(6).joinToString("|"))
+    }
+
+    private fun normalizeAddressTokens(raw: String): Set<String> {
+        val noiseWords = setOf(
+            "ул", "улица", "пр", "проспект", "наб", "набережная", "пер", "переулок",
+            "ш", "шоссе", "д", "дом", "лит", "литера", "г", "спб", "санкт", "петербург", "uds"
+        )
+        val lowered = raw.lowercase().replace('ё', 'е')
+        val noPunctuation = lowered.replace(Regex("[,.:;\"'()\\[\\]{}\\-_/\\\\]"), " ")
+        val glued = Regex("(\\d+)\\s*(?:к|корп|корпус|с|стр|строение)\\.?\\s*(\\d+)")
+            .replace(noPunctuation) { match ->
+                "${match.groupValues[1]}к${match.groupValues[2]}"
+            }
+        return glued
+            .split(Regex("\\s+"))
+            .asSequence()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .filterNot { it in noiseWords }
+            .filterNot { it.length == 1 && it[0].isLetter() }
+            .toSet()
+    }
+
+    private fun isAddressMatch(screenAddress: String, ruleAddress: String): Boolean {
+        val screenTokens = normalizeAddressTokens(screenAddress)
+        val ruleTokens = normalizeAddressTokens(ruleAddress)
+        if (ruleTokens.isEmpty()) {
+            return false
+        }
+        return screenTokens.containsAll(ruleTokens)
     }
 
     private fun clickAcceptButton(): Boolean {
