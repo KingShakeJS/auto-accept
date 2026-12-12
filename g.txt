@@ -1,0 +1,99 @@
+# X5AutoAccept — сводка проекта
+
+Снимок актуального состояния проекта (без `.gradle/`, `build/` и самого `g.txt`).
+
+## Назначение
+Android-приложение для полуавтоматического принятия заказов в курьерском приложении X5 (пакет по умолчанию `com.x5.courierapp`). Приложение:
+- слушает уведомления о заказах;
+- будит экран/пытается снять блокировку и открыть целевое приложение;
+- через AccessibilityService анализирует экран заказа и нажимает «Принять» при совпадении адреса с белым списком (или в тестовом режиме для любых заказов);
+- ведет локальный журнал событий.
+
+## Корень проекта
+- `.gitignore` — стандартные исключения Android/Gradle/IDE (`*.iml`, `.gradle`, `/local.properties`, `.idea/*` с исключениями, `/build`, `/captures`, `.externalNativeBuild`, `.cxx`, `local.properties`).
+- `build.gradle.kts` — корневой Gradle: подключает `android.application` и `kotlin.compose` (`apply false`).
+- `settings.gradle.kts` — pluginManagement/dependencyResolution (`google()`, `mavenCentral()`), root project `X5AutoAccept`, модуль `:app`.
+- `gradle.properties` — настройки Gradle/Android (`org.gradle.jvmargs`, `android.useAndroidX`, `kotlin.code.style=official`, `android.nonTransitiveRClass=true`, конфигурация AGP/оптимизаций).
+- `gradlew`, `gradlew.bat` — Gradle wrapper scripts.
+- `gradle/gradle-daemon-jvm.properties` — toolchain для Gradle daemon.
+- `gradle/wrapper/gradle-wrapper.jar`, `gradle/wrapper/gradle-wrapper.properties` — файлы Gradle wrapper.
+- `gradle/libs.versions.toml` — version catalog (AGP 9.5.3, Kotlin 2.2.10, Compose BOM 2026.02.01, AndroidX core/activity/lifecycle/compose/test libs).
+- `local.properties` — локальный путь Android SDK (машинозависимый).
+
+## .idea (IDE-конфигурация)
+- `.idea/.gitignore` — игнорирует `/shelf/`, `/workspace.xml`.
+- `.idea/AndroidProjectSystem.xml` — Android Gradle project system.
+- `.idea/compiler.xml` — bytecode target level 21.
+- `.idea/deploymentTargetSelector.xml` — состояние выбора target для Run Configuration.
+- `.idea/gradle.xml` — Gradle/IDE настройки проекта (включая modules `X5AutoAccept`, `app`).
+- `.idea/misc.xml` — прочие настройки проекта (XML/ProjectRootManager и др.).
+- `.idea/runConfigurations.xml` — конфигурация producer для run configurations.
+- `.idea/workspace.xml` — локальное состояние IDE.
+- `.idea/caches/deviceStreaming.xml` — кэш device streaming.
+- `.idea/inspectionProfiles/Project_Default.xml` — профиль инспекций (Compose preview checks).
+
+## app
+- `app/.gitignore` — исключает модульный `/build`.
+- `app/build.gradle.kts` — Android app module:
+  - namespace/applicationId `com.example.x5autoaccept`;
+  - `compileSdk` = release(37), `minSdk` 26, `targetSdk` 37;
+  - versionCode 1 / versionName "1.0";
+  - release включает optimization (`androidx.**`, `kotlin.**`, `kotlinx.**`);
+  - Java/Kotlin target 11, Compose включен;
+  - зависимости: Compose BOM + Material3/UI/Activity Compose/Core/Lifecycle, тесты JUnit/AndroidX test/Compose UI test.
+
+### Манифест и ресурсы
+- `app/src/main/AndroidManifest.xml`:
+  - permissions: `WAKE_LOCK`, `SYSTEM_ALERT_WINDOW`;
+  - `MainActivity` (launcher, exported=true, adjustResize);
+  - `WakeActivity` (translucent, singleInstance, noHistory, show on lock screen / turn screen on);
+  - `OrderAccessibilityService` (bind AccessibilityService, metadata `@xml/accessibility_service_config`);
+  - `OrderNotificationService` (bind NotificationListenerService).
+- `app/src/main/res/xml/accessibility_service_config.xml` — конфиг AccessibilityService: события `typeWindowStateChanged|typeWindowContentChanged`, доступ к window content/gestures, timeout 100ms.
+- `app/src/main/res/xml/backup_rules.xml`, `app/src/main/res/xml/data_extraction_rules.xml` — шаблонные правила backup/data extraction (пустые).
+- `app/src/main/res/values/strings.xml` — строки приложения (имя, описание accessibility, label notification listener).
+- `app/src/main/res/values/themes.xml`, `values/colors.xml` — тема/цвета.
+- `app/src/main/res/drawable/*`, `app/src/main/res/mipmap-*/**`, `app/src/main/res/mipmap-anydpi/*` — иконки лаунчера.
+- `app/src/main/keepRules/rules.keep` — keep rules (пустой placeholder).
+
+### Kotlin-код (`app/src/main/java/com/example/x5autoaccept`)
+- `AppPrefs.kt` — SharedPreferences-хранилище и модели:
+  - `StoreAddress(id, address, isEnabled)`, `LogEntry(time, message)`;
+  - настройки: авто-прием вкл/выкл, target package (default `com.x5.courierapp`), диапазон задержки клика (сек, с нормализацией), авто-блокировка после действия, тестовый режим «принимать любые заказы»;
+  - CRUD для белого списка адресов (add/update enabled/remove), хранение в JSON;
+  - журнал событий (до 15 последних записей, время `HH:mm:ss`), append/clear;
+  - `normalizeAddress()` для сопоставления адресов (lowercase, `ё->е`, очистка пунктуации/пробелов).
+- `MainActivity.kt` — Compose UI (Material3, один экран):
+  - показывает статус Accessibility/Notification Listener и кнопки открытия системных настроек;
+  - переключатель авто-приема;
+  - настройки target package, задержки, авто-блокировки и тестового режима;
+  - управление белым списком адресов (добавление/вкл-выкл/удаление);
+  - отображение и очистка журнала событий;
+  - при `ON_RESUME` перечитывает состояние из `AppPrefs`/системных настроек.
+- `OrderNotificationService.kt` — `NotificationListenerService`:
+  - на `onNotificationPosted` проверяет включен ли авто-прием и относится ли уведомление к целевому пакету;
+  - fallback-детект по тексту уведомления (`title/text/bigText`) на «новый заказ» (с учетом target package);
+  - пишет лог, будит экран wake lock'ом и запускает `WakeActivity` (передает package и `contentIntent` уведомления).
+- `WakeActivity.kt` — прозрачная Activity для пробуждения/разблокировки:
+  - выставляет флаги показа поверх lock screen/включения экрана;
+  - при заблокированном экране запрашивает dismiss keyguard (на API 26+ через callback; на старых — legacy флаг);
+  - пытается отправить `PendingIntent` уведомления, иначе запускает launch intent целевого пакета; завершается сразу после действия.
+- `OrderAccessibilityService.kt` — `AccessibilityService`:
+  - обрабатывает `TYPE_WINDOW_STATE_CHANGED` / `TYPE_WINDOW_CONTENT_CHANGED` (кроме собственного пакета);
+  - ищет на экране текст «есть новый заказ», извлекает адрес после «по адресу»/«направляйтесь в»;
+  - дедуплицирует обработку по сигнатуре (30 сек) и защищается от параллельной обработки;
+  - в тестовом режиме кликает «Принять» без проверки адреса; в обычном — сверяет адрес с включенными адресами из белого списка (`normalizeAddress`, contains в обе стороны);
+  - кликает доступную кнопку «Принять» (поднимается к кликабельному родителю), пишет результат в лог;
+  - опционально блокирует экран после действия (`GLOBAL_ACTION_LOCK_SCREEN` на API 28+).
+
+### Тема/тесты
+- `app/src/main/java/com/example/x5autoaccept/ui/theme/Color.kt` — цвета Compose-темы.
+- `app/src/main/java/com/example/x5autoaccept/ui/theme/Type.kt` — типографика Compose.
+- `app/src/main/java/com/example/x5autoaccept/ui/theme/Theme.kt` — `X5AutoAcceptTheme` (light/dark, dynamic color на Android 12+).
+- `app/src/test/java/com/example/x5autoaccept/ExampleUnitTest.kt` — шаблонный unit-тест.
+- `app/src/androidTest/java/com/example/x5autoaccept/ExampleInstrumentedTest.kt` — шаблонный instrumentation-тест.
+
+## Примечания по текущему состоянию
+- В проекте нет `README.md`.
+- Логика сопоставления адресов и парсинга UI зависит от текстов экрана целевого приложения X5.
+- Часть поведения (wake/lock/unlock, клик по Accessibility) зависит от версии Android и системных ограничений OEM.

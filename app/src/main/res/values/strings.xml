@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">X5AutoAccept</string>
+    <string name="accessibility_service_description">Сервис читает экран курьерского приложения X5, чтобы автоматически принимать заказы по выбранным адресам.</string>
+    <string name="notification_service_label">Перехват уведомлений X5</string>
+</resources>
