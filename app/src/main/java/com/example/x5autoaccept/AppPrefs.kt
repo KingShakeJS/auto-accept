@@ -12,6 +12,12 @@ data class StoreAddress(
     val isEnabled: Boolean,
 )
 
+data class AddressItem(
+    val id: Long,
+    val text: String,
+    val isEnabled: Boolean,
+)
+
 data class LogEntry(
     val time: String,
     val message: String,
@@ -27,8 +33,17 @@ object AppPrefs {
     private const val KEY_AUTO_LOCK_AFTER_ACTION = "auto_lock_after_action"
     private const val KEY_ACCEPT_ALL_TEST_MODE = "accept_all_test_mode"
     private const val KEY_LOGS = "logs"
+    private const val KEY_FILTER_MODE = "filterMode"
+    private const val KEY_BLACKLIST = "blacklist"
+    private const val KEY_MAX_DISTANCE_KM = "maxDistanceKm"
+    private const val KEY_ROUTE_PROFILE = "routeProfile"
+    private const val KEY_ADDRESS_COORDS_CACHE = "addressCoordsCache"
     private const val MAX_LOGS = 15
     private const val DEFAULT_TARGET_PACKAGE = "com.x5.courierapp"
+    const val FILTER_MODE_WHITELIST = "WHITELIST"
+    const val FILTER_MODE_DISTANCE = "DISTANCE"
+    const val ROUTE_PROFILE_FOOT = "foot"
+    const val ROUTE_PROFILE_DRIVING = "driving"
 
     private val timeFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm:ss")
 
@@ -98,6 +113,141 @@ object AppPrefs {
     @Synchronized
     fun setAcceptAllTestMode(context: Context, enabled: Boolean) {
         prefs(context).edit().putBoolean(KEY_ACCEPT_ALL_TEST_MODE, enabled).apply()
+    }
+
+    @Synchronized
+    fun getFilterMode(context: Context): String {
+        val mode = prefs(context).getString(KEY_FILTER_MODE, FILTER_MODE_WHITELIST).orEmpty()
+        return if (mode == FILTER_MODE_DISTANCE) FILTER_MODE_DISTANCE else FILTER_MODE_WHITELIST
+    }
+
+    @Synchronized
+    fun setFilterMode(context: Context, mode: String) {
+        val normalized = if (mode == FILTER_MODE_DISTANCE) FILTER_MODE_DISTANCE else FILTER_MODE_WHITELIST
+        prefs(context).edit().putString(KEY_FILTER_MODE, normalized).apply()
+    }
+
+    @Synchronized
+    fun getMaxDistanceKm(context: Context): Float {
+        return prefs(context).getFloat(KEY_MAX_DISTANCE_KM, 1.5f).coerceIn(0.1f, 100f)
+    }
+
+    @Synchronized
+    fun setMaxDistanceKm(context: Context, value: Float) {
+        prefs(context).edit().putFloat(KEY_MAX_DISTANCE_KM, value.coerceIn(0.1f, 100f)).apply()
+    }
+
+    @Synchronized
+    fun getRouteProfile(context: Context): String {
+        val profile = prefs(context).getString(KEY_ROUTE_PROFILE, ROUTE_PROFILE_FOOT).orEmpty()
+        return if (profile == ROUTE_PROFILE_DRIVING) ROUTE_PROFILE_DRIVING else ROUTE_PROFILE_FOOT
+    }
+
+    @Synchronized
+    fun setRouteProfile(context: Context, profile: String) {
+        val normalized = if (profile == ROUTE_PROFILE_DRIVING) ROUTE_PROFILE_DRIVING else ROUTE_PROFILE_FOOT
+        prefs(context).edit().putString(KEY_ROUTE_PROFILE, normalized).apply()
+    }
+
+    @Synchronized
+    fun getBlacklist(context: Context): List<AddressItem> {
+        val raw = prefs(context).getString(KEY_BLACKLIST, null) ?: return emptyList()
+        return runCatching {
+            val array = JSONArray(raw)
+            buildList {
+                for (index in 0 until array.length()) {
+                    val item = array.optJSONObject(index) ?: continue
+                    val text = item.optString("text").trim()
+                    if (text.isEmpty()) {
+                        continue
+                    }
+                    add(
+                        AddressItem(
+                            id = item.optLong("id", System.currentTimeMillis() + index),
+                            text = text,
+                            isEnabled = item.optBoolean("isEnabled", true),
+                        )
+                    )
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    @Synchronized
+    fun addBlacklistItem(context: Context, text: String): List<AddressItem> {
+        val trimmed = text.trim()
+        if (trimmed.isEmpty()) {
+            return getBlacklist(context)
+        }
+        val updated = getBlacklist(context) + AddressItem(
+            id = System.currentTimeMillis(),
+            text = trimmed,
+            isEnabled = true,
+        )
+        saveBlacklist(context, updated)
+        return updated
+    }
+
+    @Synchronized
+    fun updateBlacklistItemEnabled(context: Context, id: Long, isEnabled: Boolean): List<AddressItem> {
+        val updated = getBlacklist(context).map { item ->
+            if (item.id == id) item.copy(isEnabled = isEnabled) else item
+        }
+        saveBlacklist(context, updated)
+        return updated
+    }
+
+    @Synchronized
+    fun removeBlacklistItem(context: Context, id: Long): List<AddressItem> {
+        val updated = getBlacklist(context).filterNot { it.id == id }
+        saveBlacklist(context, updated)
+        return updated
+    }
+
+    private fun saveBlacklist(context: Context, items: List<AddressItem>) {
+        val array = JSONArray()
+        items.forEach { item ->
+            array.put(
+                JSONObject()
+                    .put("id", item.id)
+                    .put("text", item.text)
+                    .put("isEnabled", item.isEnabled)
+            )
+        }
+        prefs(context).edit().putString(KEY_BLACKLIST, array.toString()).apply()
+    }
+
+    @Synchronized
+    fun getCachedCoordinates(context: Context, address: String): Pair<Double, Double>? {
+        val key = normalizeAddress(address)
+        if (key.isEmpty()) {
+            return null
+        }
+        val raw = prefs(context).getString(KEY_ADDRESS_COORDS_CACHE, null) ?: return null
+        return runCatching {
+            val root = JSONObject(raw)
+            val item = root.optJSONObject(key) ?: return@runCatching null
+            val lat = item.optDouble("lat", Double.NaN)
+            val lon = item.optDouble("lon", Double.NaN)
+            if (lat.isNaN() || lon.isNaN()) {
+                null
+            } else {
+                Pair(lat, lon)
+            }
+        }.getOrNull()
+    }
+
+    @Synchronized
+    fun putCachedCoordinates(context: Context, address: String, lat: Double, lon: Double) {
+        val key = normalizeAddress(address)
+        if (key.isEmpty()) {
+            return
+        }
+        val raw = prefs(context).getString(KEY_ADDRESS_COORDS_CACHE, null)
+        val root = runCatching { if (raw.isNullOrBlank()) JSONObject() else JSONObject(raw) }
+            .getOrDefault(JSONObject())
+        root.put(key, JSONObject().put("lat", lat).put("lon", lon))
+        prefs(context).edit().putString(KEY_ADDRESS_COORDS_CACHE, root.toString()).apply()
     }
 
     @Synchronized
