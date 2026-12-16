@@ -1,12 +1,16 @@
 package com.example.x5autoaccept
 
 import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.GestureDescription
+import android.graphics.Path
+import android.graphics.Rect
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.math.roundToInt
 import kotlin.random.Random
 
 class OrderAccessibilityService : AccessibilityService() {
@@ -319,7 +323,8 @@ class OrderAccessibilityService : AccessibilityService() {
         var current: AccessibilityNodeInfo? = node
         while (current != null) {
             if (current.isClickable) {
-                val clicked = current.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                val target = current
+                val clicked = dispatchTapGesture(target) || target.performAction(AccessibilityNodeInfo.ACTION_CLICK)
                 if (current !== node) {
                     current.recycle()
                 }
@@ -332,6 +337,70 @@ class OrderAccessibilityService : AccessibilityService() {
             current = parent
         }
         return false
+    }
+
+    private fun dispatchTapGesture(node: AccessibilityNodeInfo): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) {
+            return false
+        }
+
+        val rect = Rect()
+        node.getBoundsInScreen(rect)
+        if (rect.isEmpty) {
+            return false
+        }
+
+        val safeLeft = rect.left + 5
+        val safeRight = rect.right - 5
+        val safeTop = rect.top + 5
+        val safeBottom = rect.bottom - 5
+        if (safeLeft >= safeRight || safeTop >= safeBottom) {
+            return false
+        }
+
+        val centerX = rect.centerX().toFloat()
+        val centerY = rect.centerY().toFloat()
+        val startX = (centerX + Random.nextInt(-25, 26)).coerceIn(safeLeft.toFloat(), safeRight.toFloat())
+        val startY = (centerY + Random.nextInt(-12, 13)).coerceIn(safeTop.toFloat(), safeBottom.toFloat())
+
+        val endX = (startX + Random.nextInt(-3, 4)).coerceIn(safeLeft.toFloat(), safeRight.toFloat())
+        val endY = (startY + Random.nextInt(-3, 4)).coerceIn(safeTop.toFloat(), safeBottom.toFloat())
+
+        val path = Path().apply {
+            moveTo(startX, startY)
+            lineTo(endX, endY)
+        }
+        val durationMs = Random.nextLong(55L, 126L)
+        val stroke = GestureDescription.StrokeDescription(path, 0L, durationMs)
+        val gesture = GestureDescription.Builder().addStroke(stroke).build()
+        val latch = java.util.concurrent.CountDownLatch(1)
+        val dispatched = AtomicBoolean(false)
+        val completed = AtomicBoolean(false)
+
+        val scheduled = dispatchGesture(
+            gesture,
+            object : GestureResultCallback() {
+                override fun onCompleted(gestureDescription: GestureDescription?) {
+                    completed.set(true)
+                    dispatched.set(true)
+                    latch.countDown()
+                }
+
+                override fun onCancelled(gestureDescription: GestureDescription?) {
+                    val fallback = node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                    dispatched.set(fallback)
+                    latch.countDown()
+                }
+            },
+            null
+        )
+
+        if (!scheduled) {
+            return node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+        }
+
+        runCatching { latch.await(500L, java.util.concurrent.TimeUnit.MILLISECONDS) }
+        return dispatched.get() || completed.get()
     }
 
     private fun lockScreenIfPossible() {
