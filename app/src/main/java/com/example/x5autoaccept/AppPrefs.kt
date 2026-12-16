@@ -31,11 +31,17 @@ object AppPrefs {
     private const val KEY_MAX_DISTANCE_KM = "maxDistanceKm"
     private const val KEY_ROUTE_PROFILE = "routeProfile"
     private const val KEY_ADDRESS_COORDS_CACHE = "addressCoordsCache"
+    private const val KEY_SOUND_ON_ACCEPT = "sound_on_accept"
+    private const val KEY_SOUND_TYPE = "sound_type"
+    private const val KEY_CUSTOM_SOUND_URI = "custom_sound_uri"
+    private const val KEY_CUSTOM_SOUND_NAME = "custom_sound_name"
     private const val DEFAULT_TARGET_PACKAGE = "com.x5.courierapp"
     const val FILTER_MODE_WHITELIST = "WHITELIST"
     const val FILTER_MODE_DISTANCE = "DISTANCE"
     const val ROUTE_PROFILE_FOOT = "foot"
     const val ROUTE_PROFILE_DRIVING = "driving"
+    const val SOUND_TYPE_DEFAULT_10S = "DEFAULT_10S"
+    const val SOUND_TYPE_CUSTOM_URI = "CUSTOM_URI"
 
     private fun prefs(context: Context) =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -118,6 +124,56 @@ object AppPrefs {
     @Synchronized
     fun setDarkTheme(context: Context, enabled: Boolean) {
         prefs(context).edit().putBoolean(KEY_DARK_THEME, enabled).apply()
+    }
+
+    @Synchronized
+    fun isSoundOnAccept(context: Context): Boolean {
+        return prefs(context).getBoolean(KEY_SOUND_ON_ACCEPT, true)
+    }
+
+    @Synchronized
+    fun setSoundOnAccept(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_SOUND_ON_ACCEPT, enabled).apply()
+    }
+
+    @Synchronized
+    fun getSoundType(context: Context): String {
+        return when (prefs(context).getString(KEY_SOUND_TYPE, SOUND_TYPE_DEFAULT_10S).orEmpty()) {
+            SOUND_TYPE_CUSTOM_URI -> SOUND_TYPE_CUSTOM_URI
+            else -> SOUND_TYPE_DEFAULT_10S
+        }
+    }
+
+    @Synchronized
+    fun setSoundType(context: Context, value: String) {
+        val normalized = if (value == SOUND_TYPE_CUSTOM_URI) SOUND_TYPE_CUSTOM_URI else SOUND_TYPE_DEFAULT_10S
+        prefs(context).edit().putString(KEY_SOUND_TYPE, normalized).apply()
+    }
+
+    @Synchronized
+    fun getCustomSoundUri(context: Context): String? {
+        return prefs(context).getString(KEY_CUSTOM_SOUND_URI, null)?.takeIf { it.isNotBlank() }
+    }
+
+    @Synchronized
+    fun setCustomSoundUri(context: Context, value: String?) {
+        val editor = prefs(context).edit()
+        if (value.isNullOrBlank()) {
+            editor.remove(KEY_CUSTOM_SOUND_URI)
+        } else {
+            editor.putString(KEY_CUSTOM_SOUND_URI, value)
+        }
+        editor.apply()
+    }
+
+    @Synchronized
+    fun getCustomSoundName(context: Context): String {
+        return prefs(context).getString(KEY_CUSTOM_SOUND_NAME, "Не выбрана").orEmpty().ifBlank { "Не выбрана" }
+    }
+
+    @Synchronized
+    fun setCustomSoundName(context: Context, value: String) {
+        prefs(context).edit().putString(KEY_CUSTOM_SOUND_NAME, value.ifBlank { "Не выбрана" }).apply()
     }
 
     @Synchronized

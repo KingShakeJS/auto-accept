@@ -1,11 +1,3762 @@
-Статус: проверка компиляции выполнена.
+X5AutoAccept — полный текстовый дамп проекта
+Сгенерировано автоматически.
 
-Что сделано:
-- В `OrderAccessibilityService.kt` нажатие кнопки «Принять» переведено на `dispatchGesture` с имитацией касания пальца.
-- Точка тапа выбирается случайно внутри bounds кнопки: смещение от центра до ±25 px по X и до ±12 px по Y, с отступом минимум 5 px от краёв.
-- Жест строится как короткий `Path` (`moveTo` + микро-`lineTo` на 1-3 px) со случайной длительностью 55-125 мс.
-- Если `dispatchGesture` отменён/не запланирован, используется fallback на `performAction(ACTION_CLICK)`.
-- В `res/xml/accessibility_service_config.xml` подтверждён `android:canPerformGestures="true"`.
+Список файлов:
+- .gitignore
+- app/.gitignore
+- app/src/androidTest/java/com/example/x5autoaccept/ExampleInstrumentedTest.kt
+- app/src/main/AndroidManifest.xml
+- app/src/main/java/com/example/x5autoaccept/AppPrefs.kt
+- app/src/main/java/com/example/x5autoaccept/MainActivity.kt
+- app/src/main/java/com/example/x5autoaccept/OrderAccessibilityService.kt
+- app/src/main/java/com/example/x5autoaccept/OrderNotificationService.kt
+- app/src/main/java/com/example/x5autoaccept/RouteDistanceHelper.kt
+- app/src/main/java/com/example/x5autoaccept/SoundAlertHelper.kt
+- app/src/main/java/com/example/x5autoaccept/WakeActivity.kt
+- app/src/main/java/com/example/x5autoaccept/ui/theme/Color.kt
+- app/src/main/java/com/example/x5autoaccept/ui/theme/Theme.kt
+- app/src/main/java/com/example/x5autoaccept/ui/theme/Type.kt
+- app/src/main/keepRules/rules.keep
+- app/src/main/res/drawable/ic_launcher_background.xml
+- app/src/main/res/drawable/ic_launcher_foreground.xml
+- app/src/main/res/mipmap-hdpi/ic_launcher.png
+- app/src/main/res/mipmap-hdpi/ic_launcher_round.webp
+- app/src/main/res/mipmap-mdpi/ic_launcher.png
+- app/src/main/res/mipmap-mdpi/ic_launcher_round.webp
+- app/src/main/res/mipmap-xhdpi/ic_launcher.png
+- app/src/main/res/mipmap-xhdpi/ic_launcher_round.webp
+- app/src/main/res/mipmap-xxhdpi/ic_launcher.png
+- app/src/main/res/mipmap-xxhdpi/ic_launcher_round.webp
+- app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
+- app/src/main/res/mipmap-xxxhdpi/ic_launcher_round.webp
+- app/src/main/res/values/colors.xml
+- app/src/main/res/values/strings.xml
+- app/src/main/res/values/themes.xml
+- app/src/main/res/xml/accessibility_service_config.xml
+- app/src/main/res/xml/backup_rules.xml
+- app/src/main/res/xml/data_extraction_rules.xml
+- app/src/test/java/com/example/x5autoaccept/ExampleUnitTest.kt
+- build.gradle.kts
+- gradle/gradle-daemon-jvm.properties
+- gradle/libs.versions.toml
+- gradle/wrapper/gradle-wrapper.jar
+- gradle/wrapper/gradle-wrapper.properties
+- gradle.properties
+- gradlew
+- gradlew.bat
+- local.properties
+- settings.gradle.kts
 
-Проверка:
-- `./gradlew :app:compileDebugKotlin` — BUILD SUCCESSFUL.
+================================================================================
+FILE: .gitignore
+================================================================================
+*.iml
+.gradle
+/local.properties
+/.idea/caches
+/.idea/libraries
+/.idea/modules.xml
+/.idea/workspace.xml
+/.idea/navEditor.xml
+/.idea/assetWizardSettings.xml
+.DS_Store
+/build
+/captures
+.externalNativeBuild
+.cxx
+local.properties
+
+================================================================================
+FILE: app/.gitignore
+================================================================================
+/build
+
+================================================================================
+FILE: app/src/androidTest/java/com/example/x5autoaccept/ExampleInstrumentedTest.kt
+================================================================================
+package com.example.x5autoaccept
+
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.ext.junit.runners.AndroidJUnit4
+
+import org.junit.Test
+import org.junit.runner.RunWith
+
+import org.junit.Assert.*
+
+/**
+ * Instrumented test, which will execute on an Android device.
+ *
+ * See [testing documentation](http://d.android.com/tools/testing).
+ */
+@RunWith(AndroidJUnit4::class)
+class ExampleInstrumentedTest {
+    @Test
+    fun useAppContext() {
+        // Context of the app under test.
+        val appContext = InstrumentationRegistry.getInstrumentation().targetContext
+        assertEquals("com.example.x5autoaccept", appContext.packageName)
+    }
+}
+
+================================================================================
+FILE: app/src/main/AndroidManifest.xml
+================================================================================
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+
+    <application
+        android:allowBackup="true"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="@xml/backup_rules"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.X5AutoAccept">
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:theme="@style/Theme.X5AutoAccept"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <activity
+            android:name=".WakeActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleInstance"
+            android:noHistory="true"
+            android:showOnLockScreen="true"
+            android:showWhenLocked="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:turnScreenOn="true" />
+
+        <service
+            android:name=".OrderAccessibilityService"
+            android:enabled="true"
+            android:exported="false"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/accessibility_service_config" />
+        </service>
+
+        <service
+            android:name=".OrderNotificationService"
+            android:enabled="true"
+            android:exported="false"
+            android:label="@string/notification_service_label"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+    </application>
+
+</manifest>
+
+================================================================================
+FILE: app/src/main/java/com/example/x5autoaccept/AppPrefs.kt
+================================================================================
+package com.example.x5autoaccept
+
+import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
+
+data class StoreAddress(
+    val id: Long,
+    val address: String,
+    val isEnabled: Boolean,
+)
+
+data class AddressItem(
+    val id: Long,
+    val text: String,
+    val isEnabled: Boolean,
+)
+
+object AppPrefs {
+    private const val PREFS_NAME = "x5_auto_accept_prefs"
+    private const val KEY_ADDRESSES = "addresses"
+    private const val KEY_AUTO_ACCEPT_ENABLED = "is_auto_accept_enabled"
+    private const val KEY_TARGET_PACKAGE = "target_package"
+    private const val KEY_MIN_DELAY_SEC = "min_delay_sec"
+    private const val KEY_MAX_DELAY_SEC = "max_delay_sec"
+    private const val KEY_AUTO_LOCK_AFTER_ACTION = "auto_lock_after_action"
+    private const val KEY_ACCEPT_ALL_TEST_MODE = "accept_all_test_mode"
+    private const val KEY_DARK_THEME = "is_dark_theme"
+    private const val KEY_FILTER_MODE = "filterMode"
+    private const val KEY_BLACKLIST = "blacklist"
+    private const val KEY_MAX_DISTANCE_KM = "maxDistanceKm"
+    private const val KEY_ROUTE_PROFILE = "routeProfile"
+    private const val KEY_ADDRESS_COORDS_CACHE = "addressCoordsCache"
+    private const val KEY_SOUND_ON_ACCEPT = "sound_on_accept"
+    private const val KEY_SOUND_TYPE = "sound_type"
+    private const val KEY_CUSTOM_SOUND_URI = "custom_sound_uri"
+    private const val KEY_CUSTOM_SOUND_NAME = "custom_sound_name"
+    private const val DEFAULT_TARGET_PACKAGE = "com.x5.courierapp"
+    const val FILTER_MODE_WHITELIST = "WHITELIST"
+    const val FILTER_MODE_DISTANCE = "DISTANCE"
+    const val ROUTE_PROFILE_FOOT = "foot"
+    const val ROUTE_PROFILE_DRIVING = "driving"
+    const val SOUND_TYPE_DEFAULT_10S = "DEFAULT_10S"
+    const val SOUND_TYPE_CUSTOM_URI = "CUSTOM_URI"
+
+    private fun prefs(context: Context) =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    @Synchronized
+    fun isAutoAcceptEnabled(context: Context): Boolean {
+        return prefs(context).getBoolean(KEY_AUTO_ACCEPT_ENABLED, false)
+    }
+
+    @Synchronized
+    fun setAutoAcceptEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_AUTO_ACCEPT_ENABLED, enabled).apply()
+    }
+
+    @Synchronized
+    fun getTargetPackage(context: Context): String {
+        val stored = prefs(context).getString(KEY_TARGET_PACKAGE, null)
+        if (stored.isNullOrBlank()) {
+            return DEFAULT_TARGET_PACKAGE
+        }
+        return stored.trim()
+    }
+
+    @Synchronized
+    fun setTargetPackage(context: Context, value: String) {
+        val normalized = value.trim().ifBlank { DEFAULT_TARGET_PACKAGE }
+        prefs(context).edit().putString(KEY_TARGET_PACKAGE, normalized).apply()
+    }
+
+    @Synchronized
+    fun getMinDelaySec(context: Context): Float {
+        return prefs(context).getFloat(KEY_MIN_DELAY_SEC, 2.0f)
+    }
+
+    @Synchronized
+    fun getMaxDelaySec(context: Context): Float {
+        return prefs(context).getFloat(KEY_MAX_DELAY_SEC, 4.0f)
+    }
+
+    @Synchronized
+    fun setDelayRange(context: Context, minSec: Float, maxSec: Float) {
+        val minValue = minSec.coerceIn(0f, 60f)
+        val maxValue = maxSec.coerceIn(minValue, 60f)
+        prefs(context).edit()
+            .putFloat(KEY_MIN_DELAY_SEC, minValue)
+            .putFloat(KEY_MAX_DELAY_SEC, maxValue)
+            .apply()
+    }
+
+    @Synchronized
+    fun isAutoLockAfterAction(context: Context): Boolean {
+        return prefs(context).getBoolean(KEY_AUTO_LOCK_AFTER_ACTION, false)
+    }
+
+    @Synchronized
+    fun setAutoLockAfterAction(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_AUTO_LOCK_AFTER_ACTION, enabled).apply()
+    }
+
+    @Synchronized
+    fun isAcceptAllTestMode(context: Context): Boolean {
+        return prefs(context).getBoolean(KEY_ACCEPT_ALL_TEST_MODE, false)
+    }
+
+    @Synchronized
+    fun setAcceptAllTestMode(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_ACCEPT_ALL_TEST_MODE, enabled).apply()
+    }
+
+    @Synchronized
+    fun hasDarkThemePreference(context: Context): Boolean {
+        return prefs(context).contains(KEY_DARK_THEME)
+    }
+
+    @Synchronized
+    fun isDarkTheme(context: Context): Boolean {
+        return prefs(context).getBoolean(KEY_DARK_THEME, true)
+    }
+
+    @Synchronized
+    fun setDarkTheme(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_DARK_THEME, enabled).apply()
+    }
+
+    @Synchronized
+    fun isSoundOnAccept(context: Context): Boolean {
+        return prefs(context).getBoolean(KEY_SOUND_ON_ACCEPT, true)
+    }
+
+    @Synchronized
+    fun setSoundOnAccept(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_SOUND_ON_ACCEPT, enabled).apply()
+    }
+
+    @Synchronized
+    fun getSoundType(context: Context): String {
+        return when (prefs(context).getString(KEY_SOUND_TYPE, SOUND_TYPE_DEFAULT_10S).orEmpty()) {
+            SOUND_TYPE_CUSTOM_URI -> SOUND_TYPE_CUSTOM_URI
+            else -> SOUND_TYPE_DEFAULT_10S
+        }
+    }
+
+    @Synchronized
+    fun setSoundType(context: Context, value: String) {
+        val normalized = if (value == SOUND_TYPE_CUSTOM_URI) SOUND_TYPE_CUSTOM_URI else SOUND_TYPE_DEFAULT_10S
+        prefs(context).edit().putString(KEY_SOUND_TYPE, normalized).apply()
+    }
+
+    @Synchronized
+    fun getCustomSoundUri(context: Context): String? {
+        return prefs(context).getString(KEY_CUSTOM_SOUND_URI, null)?.takeIf { it.isNotBlank() }
+    }
+
+    @Synchronized
+    fun setCustomSoundUri(context: Context, value: String?) {
+        val editor = prefs(context).edit()
+        if (value.isNullOrBlank()) {
+            editor.remove(KEY_CUSTOM_SOUND_URI)
+        } else {
+            editor.putString(KEY_CUSTOM_SOUND_URI, value)
+        }
+        editor.apply()
+    }
+
+    @Synchronized
+    fun getCustomSoundName(context: Context): String {
+        return prefs(context).getString(KEY_CUSTOM_SOUND_NAME, "Не выбрана").orEmpty().ifBlank { "Не выбрана" }
+    }
+
+    @Synchronized
+    fun setCustomSoundName(context: Context, value: String) {
+        prefs(context).edit().putString(KEY_CUSTOM_SOUND_NAME, value.ifBlank { "Не выбрана" }).apply()
+    }
+
+    @Synchronized
+    fun getFilterMode(context: Context): String {
+        val mode = prefs(context).getString(KEY_FILTER_MODE, FILTER_MODE_WHITELIST).orEmpty()
+        return if (mode == FILTER_MODE_DISTANCE) FILTER_MODE_DISTANCE else FILTER_MODE_WHITELIST
+    }
+
+    @Synchronized
+    fun setFilterMode(context: Context, mode: String) {
+        val normalized = if (mode == FILTER_MODE_DISTANCE) FILTER_MODE_DISTANCE else FILTER_MODE_WHITELIST
+        prefs(context).edit().putString(KEY_FILTER_MODE, normalized).apply()
+    }
+
+    @Synchronized
+    fun getMaxDistanceKm(context: Context): Float {
+        return prefs(context).getFloat(KEY_MAX_DISTANCE_KM, 1.5f).coerceIn(0.1f, 100f)
+    }
+
+    @Synchronized
+    fun setMaxDistanceKm(context: Context, value: Float) {
+        prefs(context).edit().putFloat(KEY_MAX_DISTANCE_KM, value.coerceIn(0.1f, 100f)).apply()
+    }
+
+    @Synchronized
+    fun getRouteProfile(context: Context): String {
+        return ROUTE_PROFILE_FOOT
+    }
+
+    @Synchronized
+    fun setRouteProfile(context: Context, profile: String) {
+        prefs(context).edit().putString(KEY_ROUTE_PROFILE, ROUTE_PROFILE_FOOT).apply()
+    }
+
+    @Synchronized
+    fun getBlacklist(context: Context): List<AddressItem> {
+        val raw = prefs(context).getString(KEY_BLACKLIST, null) ?: return emptyList()
+        return runCatching {
+            val array = JSONArray(raw)
+            buildList {
+                for (index in 0 until array.length()) {
+                    val item = array.optJSONObject(index) ?: continue
+                    val text = item.optString("text").trim()
+                    if (text.isEmpty()) {
+                        continue
+                    }
+                    add(
+                        AddressItem(
+                            id = item.optLong("id", System.currentTimeMillis() + index),
+                            text = text,
+                            isEnabled = item.optBoolean("isEnabled", true),
+                        )
+                    )
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    @Synchronized
+    fun addBlacklistItem(context: Context, text: String): List<AddressItem> {
+        val trimmed = text.trim()
+        if (trimmed.isEmpty()) {
+            return getBlacklist(context)
+        }
+        val updated = getBlacklist(context) + AddressItem(
+            id = System.currentTimeMillis(),
+            text = trimmed,
+            isEnabled = true,
+        )
+        saveBlacklist(context, updated)
+        return updated
+    }
+
+    @Synchronized
+    fun updateBlacklistItemEnabled(context: Context, id: Long, isEnabled: Boolean): List<AddressItem> {
+        val updated = getBlacklist(context).map { item ->
+            if (item.id == id) item.copy(isEnabled = isEnabled) else item
+        }
+        saveBlacklist(context, updated)
+        return updated
+    }
+
+    @Synchronized
+    fun updateBlacklistItemText(context: Context, id: Long, text: String): List<AddressItem> {
+        val trimmed = text.trim()
+        if (trimmed.isEmpty()) {
+            return getBlacklist(context)
+        }
+        val updated = getBlacklist(context).map { item ->
+            if (item.id == id) item.copy(text = trimmed) else item
+        }
+        saveBlacklist(context, updated)
+        return updated
+    }
+
+    @Synchronized
+    fun removeBlacklistItem(context: Context, id: Long): List<AddressItem> {
+        val updated = getBlacklist(context).filterNot { it.id == id }
+        saveBlacklist(context, updated)
+        return updated
+    }
+
+    private fun saveBlacklist(context: Context, items: List<AddressItem>) {
+        val array = JSONArray()
+        items.forEach { item ->
+            array.put(
+                JSONObject()
+                    .put("id", item.id)
+                    .put("text", item.text)
+                    .put("isEnabled", item.isEnabled)
+            )
+        }
+        prefs(context).edit().putString(KEY_BLACKLIST, array.toString()).apply()
+    }
+
+    @Synchronized
+    fun getCachedCoordinates(context: Context, address: String): Pair<Double, Double>? {
+        val key = normalizeAddress(address)
+        if (key.isEmpty()) {
+            return null
+        }
+        val raw = prefs(context).getString(KEY_ADDRESS_COORDS_CACHE, null) ?: return null
+        return runCatching {
+            val root = JSONObject(raw)
+            val item = root.optJSONObject(key) ?: return@runCatching null
+            val lat = item.optDouble("lat", Double.NaN)
+            val lon = item.optDouble("lon", Double.NaN)
+            if (lat.isNaN() || lon.isNaN()) {
+                null
+            } else {
+                Pair(lat, lon)
+            }
+        }.getOrNull()
+    }
+
+    @Synchronized
+    fun putCachedCoordinates(context: Context, address: String, lat: Double, lon: Double) {
+        val key = normalizeAddress(address)
+        if (key.isEmpty()) {
+            return
+        }
+        val raw = prefs(context).getString(KEY_ADDRESS_COORDS_CACHE, null)
+        val root = runCatching { if (raw.isNullOrBlank()) JSONObject() else JSONObject(raw) }
+            .getOrDefault(JSONObject())
+        root.put(key, JSONObject().put("lat", lat).put("lon", lon))
+        prefs(context).edit().putString(KEY_ADDRESS_COORDS_CACHE, root.toString()).apply()
+    }
+
+    @Synchronized
+    fun getAddresses(context: Context): List<StoreAddress> {
+        val raw = prefs(context).getString(KEY_ADDRESSES, null) ?: return emptyList()
+        return runCatching {
+            val array = JSONArray(raw)
+            buildList {
+                for (index in 0 until array.length()) {
+                    val item = array.optJSONObject(index) ?: continue
+                    val address = item.optString("address").trim()
+                    if (address.isEmpty()) {
+                        continue
+                    }
+                    add(
+                        StoreAddress(
+                            id = item.optLong("id", System.currentTimeMillis() + index),
+                            address = address,
+                            isEnabled = item.optBoolean("isEnabled", true),
+                        )
+                    )
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    @Synchronized
+    fun addAddress(context: Context, address: String): List<StoreAddress> {
+        val trimmed = address.trim()
+        if (trimmed.isEmpty()) {
+            return getAddresses(context)
+        }
+        val updated = getAddresses(context) + StoreAddress(
+            id = System.currentTimeMillis(),
+            address = trimmed,
+            isEnabled = true,
+        )
+        saveAddresses(context, updated)
+        return updated
+    }
+
+    @Synchronized
+    fun updateAddressEnabled(context: Context, id: Long, isEnabled: Boolean): List<StoreAddress> {
+        val updated = getAddresses(context).map { item ->
+            if (item.id == id) {
+                item.copy(isEnabled = isEnabled)
+            } else {
+                item
+            }
+        }
+        saveAddresses(context, updated)
+        return updated
+    }
+
+    @Synchronized
+    fun updateAddressText(context: Context, id: Long, address: String): List<StoreAddress> {
+        val trimmed = address.trim()
+        if (trimmed.isEmpty()) {
+            return getAddresses(context)
+        }
+        val updated = getAddresses(context).map { item ->
+            if (item.id == id) item.copy(address = trimmed) else item
+        }
+        saveAddresses(context, updated)
+        return updated
+    }
+
+    @Synchronized
+    fun removeAddress(context: Context, id: Long): List<StoreAddress> {
+        val updated = getAddresses(context).filterNot { it.id == id }
+        saveAddresses(context, updated)
+        return updated
+    }
+
+    private fun saveAddresses(context: Context, addresses: List<StoreAddress>) {
+        val array = JSONArray()
+        addresses.forEach { item ->
+            array.put(
+                JSONObject()
+                    .put("id", item.id)
+                    .put("address", item.address)
+                    .put("isEnabled", item.isEnabled)
+            )
+        }
+        prefs(context).edit().putString(KEY_ADDRESSES, array.toString()).apply()
+    }
+
+    fun normalizeAddress(value: String): String {
+        return value.lowercase()
+            .replace('ё', 'е')
+            .replace('.', ' ')
+            .replace(',', ' ')
+            .replace(';', ' ')
+            .replace(':', ' ')
+            .replace('\n', ' ')
+            .replace('\t', ' ')
+            .trim()
+            .replace(Regex("\\s+"), " ")
+    }
+}
+
+================================================================================
+FILE: app/src/main/java/com/example/x5autoaccept/MainActivity.kt
+================================================================================
+package com.example.x5autoaccept
+
+import android.Manifest
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.media.RingtoneManager
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.provider.Settings
+import android.text.TextUtils
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.RadioButtonDefaults
+import androidx.compose.material3.RangeSlider
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import java.util.Locale
+import kotlin.math.cos
+import kotlin.math.roundToInt
+import kotlin.math.sin
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import com.example.x5autoaccept.ui.theme.X5AutoAcceptTheme
+
+private enum class Screen {
+    MAIN,
+    WHITELIST,
+    BLACKLIST,
+}
+
+private data class AddressListEntry(
+    val id: Long,
+    val text: String,
+    val isEnabled: Boolean,
+)
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        getSharedPreferences("x5_auto_accept_prefs", MODE_PRIVATE).edit().remove("logs").apply()
+        enableEdgeToEdge()
+        setContent {
+            val context = this
+            val systemDarkTheme = isSystemInDarkTheme()
+            var isDarkTheme by remember {
+                mutableStateOf(
+                    if (AppPrefs.hasDarkThemePreference(context)) AppPrefs.isDarkTheme(context) else systemDarkTheme
+                )
+            }
+            X5AutoAcceptTheme(darkTheme = isDarkTheme) {
+                Scaffold(
+                    modifier = Modifier.fillMaxSize(),
+                    containerColor = MaterialTheme.colorScheme.background
+                ) { innerPadding ->
+                    MainScreen(
+                        modifier = Modifier.padding(innerPadding),
+                        isDarkTheme = isDarkTheme,
+                        onToggleTheme = {
+                            val next = !isDarkTheme
+                            isDarkTheme = next
+                            AppPrefs.setDarkTheme(context, next)
+                        }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MainScreen(
+    modifier: Modifier = Modifier,
+    isDarkTheme: Boolean,
+    onToggleTheme: () -> Unit,
+) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    var currentScreen by remember { mutableStateOf(Screen.MAIN) }
+    var isAutoAcceptEnabled by remember { mutableStateOf(AppPrefs.isAutoAcceptEnabled(context)) }
+    var delayRange by remember {
+        mutableStateOf(
+            roundDelaySec(AppPrefs.getMinDelaySec(context))..roundDelaySec(AppPrefs.getMaxDelaySec(context))
+        )
+    }
+    var autoLockAfterAction by remember { mutableStateOf(AppPrefs.isAutoLockAfterAction(context)) }
+    var acceptAllTestMode by remember { mutableStateOf(AppPrefs.isAcceptAllTestMode(context)) }
+    var filterMode by remember { mutableStateOf(AppPrefs.getFilterMode(context)) }
+    var maxDistanceInput by remember { mutableStateOf(formatDistance(AppPrefs.getMaxDistanceKm(context))) }
+    var addresses by remember { mutableStateOf(AppPrefs.getAddresses(context)) }
+    var blacklist by remember { mutableStateOf(AppPrefs.getBlacklist(context)) }
+    var accessibilityEnabled by remember { mutableStateOf(isAccessibilityServiceEnabled(context)) }
+    var notificationEnabled by remember { mutableStateOf(isNotificationListenerEnabled(context)) }
+    var fineLocationGranted by remember { mutableStateOf(hasFineLocationPermission(context)) }
+    var backgroundLocationGranted by remember { mutableStateOf(hasBackgroundLocationPermission(context)) }
+    var permissionsExpanded by remember { mutableStateOf(false) }
+    var soundOnAccept by remember { mutableStateOf(AppPrefs.isSoundOnAccept(context)) }
+    var soundType by remember { mutableStateOf(AppPrefs.getSoundType(context)) }
+    var customSoundName by remember { mutableStateOf(AppPrefs.getCustomSoundName(context)) }
+
+    val locationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) {
+        fineLocationGranted = hasFineLocationPermission(context)
+        backgroundLocationGranted = hasBackgroundLocationPermission(context)
+    }
+    val ringtonePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == android.app.Activity.RESULT_OK) {
+            val pickedUri = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                result.data?.getParcelableExtra(RingtoneManager.EXTRA_RINGTONE_PICKED_URI, Uri::class.java)
+            } else {
+                @Suppress("DEPRECATION")
+                result.data?.getParcelableExtra(RingtoneManager.EXTRA_RINGTONE_PICKED_URI)
+            }
+            if (pickedUri != null) {
+                val title = RingtoneManager.getRingtone(context, pickedUri)?.getTitle(context).orEmpty().ifBlank { "Своя мелодия" }
+                AppPrefs.setCustomSoundUri(context, pickedUri.toString())
+                AppPrefs.setCustomSoundName(context, title)
+                AppPrefs.setSoundType(context, AppPrefs.SOUND_TYPE_CUSTOM_URI)
+                customSoundName = title
+                soundType = AppPrefs.SOUND_TYPE_CUSTOM_URI
+            }
+        }
+    }
+
+    fun refreshState() {
+        isAutoAcceptEnabled = AppPrefs.isAutoAcceptEnabled(context)
+        delayRange = roundDelaySec(AppPrefs.getMinDelaySec(context))..roundDelaySec(AppPrefs.getMaxDelaySec(context))
+        autoLockAfterAction = AppPrefs.isAutoLockAfterAction(context)
+        acceptAllTestMode = AppPrefs.isAcceptAllTestMode(context)
+        filterMode = AppPrefs.getFilterMode(context)
+        maxDistanceInput = formatDistance(AppPrefs.getMaxDistanceKm(context))
+        addresses = AppPrefs.getAddresses(context)
+        blacklist = AppPrefs.getBlacklist(context)
+        accessibilityEnabled = isAccessibilityServiceEnabled(context)
+        notificationEnabled = isNotificationListenerEnabled(context)
+        fineLocationGranted = hasFineLocationPermission(context)
+        backgroundLocationGranted = hasBackgroundLocationPermission(context)
+        soundOnAccept = AppPrefs.isSoundOnAccept(context)
+        soundType = AppPrefs.getSoundType(context)
+        customSoundName = AppPrefs.getCustomSoundName(context)
+    }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                refreshState()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    when (currentScreen) {
+        Screen.WHITELIST -> {
+            BackHandler { currentScreen = Screen.MAIN }
+            AddressListScreen(
+                modifier = modifier,
+                title = "Белый список",
+                inputLabel = "Адрес магазина",
+                addButtonText = "Добавить",
+                items = addresses.map { AddressListEntry(it.id, it.address, it.isEnabled) },
+                onBack = { currentScreen = Screen.MAIN },
+                onAdd = { text ->
+                    addresses = AppPrefs.addAddress(context, text)
+                },
+                onToggle = { id, enabled ->
+                    addresses = AppPrefs.updateAddressEnabled(context, id, enabled)
+                },
+                onEdit = { id, text ->
+                    addresses = AppPrefs.updateAddressText(context, id, text)
+                },
+                onDelete = { id ->
+                    addresses = AppPrefs.removeAddress(context, id)
+                }
+            )
+        }
+
+        Screen.BLACKLIST -> {
+            BackHandler { currentScreen = Screen.MAIN }
+            AddressListScreen(
+                modifier = modifier,
+                title = "Чёрный список",
+                inputLabel = "Адрес для ЧС",
+                addButtonText = "Добавить в ЧС",
+                items = blacklist.map { AddressListEntry(it.id, it.text, it.isEnabled) },
+                onBack = { currentScreen = Screen.MAIN },
+                onAdd = { text ->
+                    blacklist = AppPrefs.addBlacklistItem(context, text)
+                },
+                onToggle = { id, enabled ->
+                    blacklist = AppPrefs.updateBlacklistItemEnabled(context, id, enabled)
+                },
+                onEdit = { id, text ->
+                    blacklist = AppPrefs.updateBlacklistItemText(context, id, text)
+                },
+                onDelete = { id ->
+                    blacklist = AppPrefs.removeBlacklistItem(context, id)
+                }
+            )
+        }
+
+        Screen.MAIN -> {
+            MainSettingsScreen(
+                modifier = modifier,
+                isDarkTheme = isDarkTheme,
+                onToggleTheme = onToggleTheme,
+                isAutoAcceptEnabled = isAutoAcceptEnabled,
+                onAutoAcceptEnabledChange = { checked ->
+                    isAutoAcceptEnabled = checked
+                    AppPrefs.setAutoAcceptEnabled(context, checked)
+                            },
+                delayRange = delayRange,
+                onDelayRangeChange = { delayRange = it },
+                onDelayRangeChangeFinished = {
+                    AppPrefs.setDelayRange(context, delayRange.start, delayRange.endInclusive)
+                    delayRange =
+                        roundDelaySec(AppPrefs.getMinDelaySec(context))..roundDelaySec(AppPrefs.getMaxDelaySec(context))
+                },
+                autoLockAfterAction = autoLockAfterAction,
+                onAutoLockAfterActionChange = { checked ->
+                    autoLockAfterAction = checked
+                    AppPrefs.setAutoLockAfterAction(context, checked)
+                },
+                acceptAllTestMode = acceptAllTestMode,
+                onAcceptAllTestModeChange = { checked ->
+                    acceptAllTestMode = checked
+                    AppPrefs.setAcceptAllTestMode(context, checked)
+                },
+                soundOnAccept = soundOnAccept,
+                onSoundOnAcceptChange = { checked ->
+                    soundOnAccept = checked
+                    AppPrefs.setSoundOnAccept(context, checked)
+                },
+                soundType = soundType,
+                customSoundName = customSoundName,
+                onSoundTypeSelect = { type ->
+                    soundType = type
+                    AppPrefs.setSoundType(context, type)
+                },
+                onPickCustomSound = {
+                    val intent = Intent(RingtoneManager.ACTION_RINGTONE_PICKER).apply {
+                        putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_ALARM or RingtoneManager.TYPE_NOTIFICATION)
+                        putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, "Выберите сигнал")
+                        putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false)
+                        putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
+                        AppPrefs.getCustomSoundUri(context)?.let { uriString ->
+                            runCatching { Uri.parse(uriString) }.getOrNull()?.let {
+                                putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, it)
+                            }
+                        }
+                    }
+                    ringtonePickerLauncher.launch(intent)
+                },
+                onTestSound = { SoundAlertHelper.playAcceptSound(context) },
+                onStopSound = { SoundAlertHelper.stopSound() },
+                filterMode = filterMode,
+                onFilterModeChange = { mode ->
+                    filterMode = mode
+                    AppPrefs.setFilterMode(context, mode)
+                },
+                maxDistanceInput = maxDistanceInput,
+                onMaxDistanceInputChange = { maxDistanceInput = sanitizeDecimalInput(it) },
+                onSaveMaxDistance = {
+                    val parsed = parseDistance(maxDistanceInput, AppPrefs.getMaxDistanceKm(context))
+                    AppPrefs.setMaxDistanceKm(context, parsed)
+                    maxDistanceInput = formatDistance(AppPrefs.getMaxDistanceKm(context))
+                },
+
+                addresses = addresses,
+                blacklist = blacklist,
+                accessibilityEnabled = accessibilityEnabled,
+                notificationEnabled = notificationEnabled,
+                fineLocationGranted = fineLocationGranted,
+                backgroundLocationGranted = backgroundLocationGranted,
+                permissionsExpanded = permissionsExpanded,
+                onPermissionsExpandedChange = { permissionsExpanded = it },
+                onOpenWhitelist = { currentScreen = Screen.WHITELIST },
+                onOpenBlacklist = { currentScreen = Screen.BLACKLIST },
+                onOpenAccessibilitySettings = {
+                    context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                },
+                onOpenNotificationSettings = {
+                    context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                },
+                onRequestLocationPermission = {
+                    locationPermissionLauncher.launch(
+                        arrayOf(
+                            Manifest.permission.ACCESS_FINE_LOCATION,
+                            Manifest.permission.ACCESS_COARSE_LOCATION,
+                        )
+                    )
+                },
+                onRequestBackgroundLocationPermission = {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        locationPermissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_BACKGROUND_LOCATION))
+                    } else {
+                        locationPermissionLauncher.launch(
+                            arrayOf(
+                                Manifest.permission.ACCESS_FINE_LOCATION,
+                                Manifest.permission.ACCESS_COARSE_LOCATION,
+                            )
+                        )
+                    }
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun MainSettingsScreen(
+    modifier: Modifier,
+    isDarkTheme: Boolean,
+    onToggleTheme: () -> Unit,
+    isAutoAcceptEnabled: Boolean,
+    onAutoAcceptEnabledChange: (Boolean) -> Unit,
+    delayRange: ClosedFloatingPointRange<Float>,
+    onDelayRangeChange: (ClosedFloatingPointRange<Float>) -> Unit,
+    onDelayRangeChangeFinished: () -> Unit,
+    autoLockAfterAction: Boolean,
+    onAutoLockAfterActionChange: (Boolean) -> Unit,
+    acceptAllTestMode: Boolean,
+    onAcceptAllTestModeChange: (Boolean) -> Unit,
+    soundOnAccept: Boolean,
+    onSoundOnAcceptChange: (Boolean) -> Unit,
+    soundType: String,
+    customSoundName: String,
+    onSoundTypeSelect: (String) -> Unit,
+    onPickCustomSound: () -> Unit,
+    onTestSound: () -> Unit,
+    onStopSound: () -> Unit,
+    filterMode: String,
+    onFilterModeChange: (String) -> Unit,
+    maxDistanceInput: String,
+    onMaxDistanceInputChange: (String) -> Unit,
+    onSaveMaxDistance: () -> Unit,
+
+    addresses: List<StoreAddress>,
+    blacklist: List<AddressItem>,
+    accessibilityEnabled: Boolean,
+    notificationEnabled: Boolean,
+    fineLocationGranted: Boolean,
+    backgroundLocationGranted: Boolean,
+    permissionsExpanded: Boolean,
+    onPermissionsExpandedChange: (Boolean) -> Unit,
+    onOpenWhitelist: () -> Unit,
+    onOpenBlacklist: () -> Unit,
+    onOpenAccessibilitySettings: () -> Unit,
+    onOpenNotificationSettings: () -> Unit,
+    onRequestLocationPermission: () -> Unit,
+    onRequestBackgroundLocationPermission: () -> Unit,
+) {
+    val accentSwitchColors = SwitchDefaults.colors(
+        checkedThumbColor = Color.White,
+        checkedTrackColor = MaterialTheme.colorScheme.secondary,
+        checkedBorderColor = MaterialTheme.colorScheme.secondary,
+        uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        uncheckedTrackColor = MaterialTheme.colorScheme.surface,
+        uncheckedBorderColor = MaterialTheme.colorScheme.outline,
+    )
+    val accentCheckboxColors = CheckboxDefaults.colors(
+        checkedColor = MaterialTheme.colorScheme.secondary,
+        uncheckedColor = MaterialTheme.colorScheme.outline,
+        checkmarkColor = MaterialTheme.colorScheme.onSecondary,
+    )
+    val accentRadioColors = RadioButtonDefaults.colors(
+        selectedColor = MaterialTheme.colorScheme.secondary,
+        unselectedColor = MaterialTheme.colorScheme.outline,
+    )
+    val accentSliderColors = SliderDefaults.colors(
+        thumbColor = MaterialTheme.colorScheme.secondary,
+        activeTrackColor = MaterialTheme.colorScheme.secondary,
+        inactiveTrackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.25f),
+        activeTickColor = MaterialTheme.colorScheme.onSecondary,
+        inactiveTickColor = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    val allPermissionsGranted = accessibilityEnabled &&
+        notificationEnabled &&
+        fineLocationGranted &&
+        backgroundLocationGranted
+
+    LazyColumn(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Дороу питух",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f)
+                )
+                IconButton(onClick = onToggleTheme) {
+                    val iconColor = MaterialTheme.colorScheme.secondary
+                    val cutoutColor = MaterialTheme.colorScheme.background
+                    Canvas(modifier = Modifier.size(24.dp)) {
+                        if (isDarkTheme) {
+                            drawCircle(color = iconColor, radius = size.minDimension * 0.28f)
+                            val rayCount = 8
+                            val center = Offset(size.width / 2f, size.height / 2f)
+                            val innerR = size.minDimension * 0.40f
+                            val outerR = size.minDimension * 0.50f
+                            for (i in 0 until rayCount) {
+                                val angle = ((kotlin.math.PI * 2.0 * i) / rayCount - kotlin.math.PI / 2.0).toFloat()
+                                drawLine(
+                                    color = iconColor,
+                                    start = Offset(center.x + cos(angle) * innerR, center.y + sin(angle) * innerR),
+                                    end = Offset(center.x + cos(angle) * outerR, center.y + sin(angle) * outerR),
+                                    strokeWidth = size.minDimension * 0.08f,
+                                    cap = StrokeCap.Round
+                                )
+                            }
+                        } else {
+                            drawCircle(color = iconColor, radius = size.minDimension * 0.42f)
+                            drawCircle(
+                                color = cutoutColor,
+                                radius = size.minDimension * 0.36f,
+                                center = Offset(size.width * 0.64f, size.height * 0.36f)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.35f))
+        ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(text = "Автоприем заказов", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            text = if (isAutoAcceptEnabled) "Включен" else "Выключен",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                    Switch(
+                        checked = isAutoAcceptEnabled,
+                        onCheckedChange = onAutoAcceptEnabledChange,
+                        colors = accentSwitchColors
+                    )
+                }
+            }
+        }
+
+        if (!allPermissionsGranted || permissionsExpanded) {
+            item {
+                Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.35f))
+        ) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Разрешения и статус",
+                                style = MaterialTheme.typography.titleMedium,
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (allPermissionsGranted) {
+                                TextButton(onClick = { onPermissionsExpandedChange(false) }) {
+                                    Text("Скрыть", color = MaterialTheme.colorScheme.secondary)
+                                }
+                            }
+                        }
+                        StatusRow(
+                            title = "AccessibilityService",
+                            enabled = accessibilityEnabled,
+                            buttonText = "Настройки Accessibility",
+                            onClick = onOpenAccessibilitySettings
+                        )
+                        StatusRow(
+                            title = "Доступ к уведомлениям",
+                            enabled = notificationEnabled,
+                            buttonText = "Доступ к уведомлениям",
+                            onClick = onOpenNotificationSettings
+                        )
+                        StatusRow(
+                            title = "Геолокация (основная)",
+                            enabled = fineLocationGranted,
+                            buttonText = "Разрешить геолокацию",
+                            onClick = onRequestLocationPermission
+                        )
+                        StatusRow(
+                            title = "Геолокация в фоне",
+                            enabled = backgroundLocationGranted,
+                            buttonText = "Разрешить фоновую гео",
+                            onClick = onRequestBackgroundLocationPermission
+                        )
+                    }
+                }
+            }
+        }
+
+        item {
+            Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.35f))
+        ) {
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(text = "Настройки", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        text = "Задержка клика: от ${formatDelay(delayRange.start)} до ${formatDelay(delayRange.endInclusive)} сек",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    RangeSlider(
+                        value = delayRange,
+                        onValueChange = { range ->
+                            onDelayRangeChange(roundDelaySec(range.start)..roundDelaySec(range.endInclusive))
+                        },
+                        valueRange = 0.5f..10.0f,
+                        onValueChangeFinished = onDelayRangeChangeFinished,
+                        colors = accentSliderColors
+                    )
+
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(
+                            checked = autoLockAfterAction,
+                            onCheckedChange = onAutoLockAfterActionChange,
+                            colors = accentCheckboxColors
+                        )
+                        Text("Блокировать экран обратно после проверки")
+                    }
+
+                    HorizontalDivider()
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(text = "Звук при принятии заказа", style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                text = if (soundOnAccept) "Включён" else "Выключен",
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                        Switch(
+                            checked = soundOnAccept,
+                            onCheckedChange = onSoundOnAcceptChange,
+                            colors = accentSwitchColors
+                        )
+                    }
+                    if (soundOnAccept) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            SoundChoiceChip("По умолчанию", soundType == AppPrefs.SOUND_TYPE_DEFAULT_10S, Modifier.weight(1f)) {
+                                onSoundTypeSelect(AppPrefs.SOUND_TYPE_DEFAULT_10S)
+                            }
+                            SoundChoiceChip("Своя мелодия", soundType == AppPrefs.SOUND_TYPE_CUSTOM_URI, Modifier.weight(1f)) {
+                                onSoundTypeSelect(AppPrefs.SOUND_TYPE_CUSTOM_URI)
+                            }
+                        }
+                        if (soundType == AppPrefs.SOUND_TYPE_CUSTOM_URI) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            OutlinedButton(onClick = onPickCustomSound, modifier = Modifier.fillMaxWidth()) {
+                                Text("Мелодия: $customSoundName", maxLines = 1)
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                            OutlinedButton(onClick = onStopSound, modifier = Modifier.weight(1f)) {
+                                Text("Стоп")
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Button(onClick = onTestSound, modifier = Modifier.weight(1f)) {
+                                Text("Проверить")
+                            }
+                        }
+                    }
+
+                    HorizontalDivider()
+                    Text(text = "Режим фильтрации", style = MaterialTheme.typography.titleSmall)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(
+                            selected = filterMode == AppPrefs.FILTER_MODE_WHITELIST,
+                            onClick = { onFilterModeChange(AppPrefs.FILTER_MODE_WHITELIST) },
+                            colors = accentRadioColors
+                        )
+                        Text("По списку")
+                        Spacer(modifier = Modifier.width(12.dp))
+                        RadioButton(
+                            selected = filterMode == AppPrefs.FILTER_MODE_DISTANCE,
+                            onClick = { onFilterModeChange(AppPrefs.FILTER_MODE_DISTANCE) },
+                            colors = accentRadioColors
+                        )
+                        Text("По расстоянию")
+                    }
+
+                    if (filterMode == AppPrefs.FILTER_MODE_DISTANCE) {
+                        Text(text = "Макс. путь до магазина (км)")
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            OutlinedTextField(
+                                value = maxDistanceInput,
+                                onValueChange = onMaxDistanceInputChange,
+                                modifier = Modifier.width(120.dp),
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                shape = RoundedCornerShape(14.dp),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedTextColor = Color.White,
+                                    unfocusedTextColor = Color.White,
+                                    focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                                    focusedBorderColor = MaterialTheme.colorScheme.secondary,
+                                    unfocusedBorderColor = MaterialTheme.colorScheme.secondary.copy(alpha = 0.7f),
+                                    cursorColor = MaterialTheme.colorScheme.secondary,
+                                )
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Button(onClick = onSaveMaxDistance) {
+                                Text("Сохранить")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (filterMode == AppPrefs.FILTER_MODE_DISTANCE) {
+            item {
+                ListEntryCard(
+                    title = "Чёрный список",
+                    subtitle = "Активно: ${blacklist.count { it.isEnabled }} из ${blacklist.size}",
+                    onClick = onOpenBlacklist
+                )
+            }
+        }
+
+        if (filterMode == AppPrefs.FILTER_MODE_WHITELIST) {
+            item {
+                ListEntryCard(
+                    title = "Белый список",
+                    subtitle = "Активно: ${addresses.count { it.isEnabled }} из ${addresses.size}",
+                    onClick = onOpenWhitelist
+                )
+            }
+        }
+
+        item {
+            Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.6f))
+        ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Тест",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.error,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = "Игнорируются все фильтры",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                    Switch(
+                        checked = acceptAllTestMode,
+                        onCheckedChange = onAcceptAllTestModeChange,
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = MaterialTheme.colorScheme.onError,
+                            checkedTrackColor = MaterialTheme.colorScheme.error,
+                            checkedBorderColor = MaterialTheme.colorScheme.error,
+                        )
+                    )
+                }
+            }
+        }
+
+        item {
+            if (allPermissionsGranted && !permissionsExpanded) {
+                TextButton(
+                    onClick = { onPermissionsExpandedChange(true) },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Системные права (все активны)", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SoundChoiceChip(
+    label: String,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    OutlinedButton(
+        onClick = onClick,
+        modifier = modifier,
+        shape = RoundedCornerShape(12.dp),
+        border = BorderStroke(
+            1.dp,
+            if (selected) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.outline
+        ),
+        colors = ButtonDefaults.outlinedButtonColors(
+            containerColor = if (selected) MaterialTheme.colorScheme.secondary.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surface,
+            contentColor = if (selected) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurface
+        )
+    ) {
+        Text(label, maxLines = 1)
+    }
+}
+
+@Composable
+private fun ListEntryCard(
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit,
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.35f))
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(text = title, style = MaterialTheme.typography.titleMedium)
+                Text(text = subtitle, style = MaterialTheme.typography.bodySmall)
+            }
+            Text(
+                text = ">",
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AddressListScreen(
+    modifier: Modifier,
+    title: String,
+    inputLabel: String,
+    addButtonText: String,
+    items: List<AddressListEntry>,
+    onBack: () -> Unit,
+    onAdd: (String) -> Unit,
+    onToggle: (Long, Boolean) -> Unit,
+    onEdit: (Long, String) -> Unit,
+    onDelete: (Long) -> Unit,
+) {
+    var newAddress by remember { mutableStateOf("") }
+    var editingItem by remember { mutableStateOf<AddressListEntry?>(null) }
+    var editingText by remember { mutableStateOf("") }
+
+    if (editingItem != null) {
+        AlertDialog(
+            onDismissRequest = { editingItem = null },
+            title = { Text("Редактировать адрес") },
+            text = {
+                OutlinedTextField(
+                    value = editingText,
+                    onValueChange = { editingText = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text("Адрес") },
+                    shape = RoundedCornerShape(14.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = Color.White,
+                        unfocusedTextColor = Color.White,
+                        focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                        focusedBorderColor = MaterialTheme.colorScheme.secondary,
+                        unfocusedBorderColor = MaterialTheme.colorScheme.secondary.copy(alpha = 0.7f),
+                        focusedLabelColor = MaterialTheme.colorScheme.secondary,
+                        unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        cursorColor = MaterialTheme.colorScheme.secondary,
+                    )
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val item = editingItem ?: return@TextButton
+                    val trimmed = editingText.trim()
+                    if (trimmed.isNotEmpty()) {
+                        onEdit(item.id, trimmed)
+                        editingItem = null
+                    }
+                }) {
+                    Text("Сохранить")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { editingItem = null }) {
+                    Text("Отмена")
+                }
+            }
+        )
+    }
+
+    Column(modifier = modifier.fillMaxSize()) {
+        TopAppBar(
+            title = { Text(title) },
+            navigationIcon = {
+                TextButton(onClick = onBack) {
+                    Text("< Назад", color = Color.White)
+                }
+            },
+            colors = TopAppBarDefaults.topAppBarColors(
+                containerColor = MaterialTheme.colorScheme.surface,
+                titleContentColor = Color.White,
+                navigationIconContentColor = Color.White,
+            )
+        )
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+
+        item {
+            Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.35f))
+        ) {
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedTextField(
+                            value = newAddress,
+                            onValueChange = { newAddress = it },
+                            modifier = Modifier.weight(1f),
+                            label = { Text(inputLabel) },
+                            singleLine = true,
+                            shape = RoundedCornerShape(14.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedTextColor = Color.White,
+                                unfocusedTextColor = Color.White,
+                                focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                                focusedBorderColor = MaterialTheme.colorScheme.secondary,
+                                unfocusedBorderColor = MaterialTheme.colorScheme.secondary.copy(alpha = 0.7f),
+                                focusedLabelColor = MaterialTheme.colorScheme.secondary,
+                                unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                cursorColor = MaterialTheme.colorScheme.secondary,
+                            )
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Button(onClick = {
+                            val trimmed = newAddress.trim()
+                            if (trimmed.isNotEmpty()) {
+                                onAdd(trimmed)
+                                newAddress = ""
+                            }
+                        }) {
+                            Text(addButtonText)
+                        }
+                    }
+                }
+            }
+        }
+
+        if (items.isEmpty()) {
+            item {
+                Text(
+                    text = "Список пуст",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+
+        items(items, key = { it.id }) { item ->
+            Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.35f))
+        ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Checkbox(
+                        checked = item.isEnabled,
+                        onCheckedChange = { checked -> onToggle(item.id, checked) },
+                        colors = CheckboxDefaults.colors(
+                            checkedColor = MaterialTheme.colorScheme.secondary,
+                            uncheckedColor = MaterialTheme.colorScheme.outline,
+                            checkmarkColor = MaterialTheme.colorScheme.onSecondary,
+                        )
+                    )
+                    Text(
+                        text = item.text,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(horizontal = 8.dp)
+                    )
+                    IconButton(onClick = {
+                        editingItem = item
+                        editingText = item.text
+                    }) {
+                        Icon(
+                            imageVector = Icons.Default.Edit,
+                            contentDescription = "Редактировать"
+                        )
+                    }
+                    IconButton(onClick = { onDelete(item.id) }) {
+                        Icon(
+                            imageVector = Icons.Default.Delete,
+                            contentDescription = "Удалить",
+                            tint = MaterialTheme.colorScheme.error
+                        )
+                    }
+                }
+            }
+        }
+    }
+    }
+}
+
+@Composable
+private fun StatusRow(
+    title: String,
+    enabled: Boolean,
+    buttonText: String,
+    onClick: () -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(text = title, modifier = Modifier.weight(1f))
+            Text(
+                text = if (enabled) "Вкл" else "Выкл",
+                color = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
+        OutlinedButton(
+            onClick = onClick,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary),
+            colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.secondary)
+        ) {
+            Text(buttonText)
+        }
+    }
+}
+
+private fun roundDelaySec(value: Float): Float {
+    return (value * 100f).roundToInt() / 100f
+}
+
+private fun formatDelay(value: Float): String {
+    return String.format(Locale.US, "%.2f", value)
+}
+
+private fun sanitizeDecimalInput(value: String): String {
+    val filtered = value.filter { it.isDigit() || it == '.' || it == ',' }.replace(',', '.')
+    val firstDot = filtered.indexOf('.')
+    if (firstDot < 0) {
+        return filtered
+    }
+    val before = filtered.substring(0, firstDot + 1)
+    val after = filtered.substring(firstDot + 1).replace(".", "")
+    return before + after
+}
+
+private fun parseDistance(value: String, fallback: Float): Float {
+    return (value.toFloatOrNull() ?: fallback).coerceIn(0.1f, 100f)
+}
+
+private fun formatDistance(value: Float): String {
+    return String.format(java.util.Locale.US, "%.1f", value)
+}
+
+private fun hasFineLocationPermission(context: Context): Boolean {
+    val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) ==
+        PackageManager.PERMISSION_GRANTED
+    val coarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) ==
+        PackageManager.PERMISSION_GRANTED
+    return fine || coarse
+}
+
+private fun hasBackgroundLocationPermission(context: Context): Boolean {
+    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_BACKGROUND_LOCATION) ==
+            PackageManager.PERMISSION_GRANTED
+    } else {
+        hasFineLocationPermission(context)
+    }
+}
+
+private fun isAccessibilityServiceEnabled(context: Context): Boolean {
+    val enabledServices = Settings.Secure.getString(
+        context.contentResolver,
+        Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+    ).orEmpty()
+    if (enabledServices.isBlank()) {
+        return false
+    }
+    val expected = ComponentName(context, OrderAccessibilityService::class.java).flattenToString()
+    return TextUtils.SimpleStringSplitter(':').apply { setString(enabledServices) }
+        .any { it.equals(expected, ignoreCase = true) || it.contains(context.packageName) }
+}
+
+private fun isNotificationListenerEnabled(context: Context): Boolean {
+    val enabledPackages = NotificationManagerCompat.getEnabledListenerPackages(context)
+    return enabledPackages.contains(context.packageName)
+}
+
+================================================================================
+FILE: app/src/main/java/com/example/x5autoaccept/OrderAccessibilityService.kt
+================================================================================
+package com.example.x5autoaccept
+
+import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.GestureDescription
+import android.graphics.Path
+import android.graphics.Rect
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.math.roundToInt
+import kotlin.random.Random
+
+class OrderAccessibilityService : AccessibilityService() {
+
+    private val handler = Handler(Looper.getMainLooper())
+    private val isProcessing = AtomicBoolean(false)
+    private var lastHandledSignature: String? = null
+    private var lastHandledAtMs: Long = 0L
+
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        val accessibilityEvent = event ?: return
+        val eventType = accessibilityEvent.eventType
+        if (eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
+            eventType != AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
+        ) {
+            return
+        }
+
+        val packageName = accessibilityEvent.packageName?.toString().orEmpty()
+        if (packageName == this.packageName) {
+            return
+        }
+
+        val context = applicationContext
+        if (!AppPrefs.isAutoAcceptEnabled(context)) {
+            return
+        }
+
+        val root = rootInActiveWindow ?: return
+        try {
+            handleWindow(root)
+        } finally {
+            root.recycle()
+        }
+    }
+
+    override fun onInterrupt() {
+        handler.removeCallbacksAndMessages(null)
+        isProcessing.set(false)
+    }
+
+    override fun onDestroy() {
+        handler.removeCallbacksAndMessages(null)
+        isProcessing.set(false)
+        super.onDestroy()
+    }
+
+    private fun handleWindow(root: AccessibilityNodeInfo) {
+        val texts = ArrayList<String>(32)
+        collectTexts(root, texts)
+        if (texts.isEmpty()) {
+            return
+        }
+
+        val hasNewOrder = texts.any { it.contains("есть новый заказ", ignoreCase = true) }
+        if (!hasNewOrder) {
+            return
+        }
+
+        val address = extractAddress(texts)
+        val signature = buildSignature(address, texts)
+        val now = System.currentTimeMillis()
+        if (signature == lastHandledSignature && now - lastHandledAtMs < 30_000L) {
+            return
+        }
+        if (!isProcessing.compareAndSet(false, true)) {
+            return
+        }
+
+        lastHandledSignature = signature
+        lastHandledAtMs = now
+
+        val context = applicationContext
+        val displayAddress = address.ifBlank { "адрес не распознан" }
+        if (AppPrefs.isAcceptAllTestMode(this)) {
+            val minDelayMs = (AppPrefs.getMinDelaySec(context) * 1000f).toLong().coerceAtLeast(0L)
+            val maxDelayMs = (AppPrefs.getMaxDelaySec(context) * 1000f).toLong().coerceAtLeast(minDelayMs)
+            val delayMs = if (maxDelayMs > minDelayMs) {
+                Random.nextLong(minDelayMs, maxDelayMs + 1L)
+            } else {
+                minDelayMs
+            }
+            handler.postDelayed({
+                val clicked = clickAcceptButton()
+                if (clicked) {
+                    if (AppPrefs.isSoundOnAccept(context)) {
+                        SoundAlertHelper.playAcceptSound(context)
+                    }
+                    android.util.Log.d("X5AutoAccept", "ТЕСТ (принят): $displayAddress")
+                    if (AppPrefs.isAutoLockAfterAction(context)) {
+                        handler.postDelayed({
+                            lockScreenIfPossible()
+                        }, 2000L)
+                    }
+                } else {
+                    android.util.Log.d("X5AutoAccept", "ТЕСТ (не удалось нажать): $displayAddress")
+                }
+                handler.postDelayed({ isProcessing.set(false) }, 15_000L)
+            }, delayMs)
+            return
+        }
+
+        val minDelayMs = (AppPrefs.getMinDelaySec(context) * 1000f).toLong().coerceAtLeast(0L)
+        val maxDelayMs = (AppPrefs.getMaxDelaySec(context) * 1000f).toLong().coerceAtLeast(minDelayMs)
+        val delayMs = if (maxDelayMs > minDelayMs) {
+            Random.nextLong(minDelayMs, maxDelayMs + 1L)
+        } else {
+            minDelayMs
+        }
+
+        val filterMode = AppPrefs.getFilterMode(context)
+        if (filterMode == AppPrefs.FILTER_MODE_DISTANCE) {
+            val isBlacklisted = AppPrefs.getBlacklist(context)
+                .asSequence()
+                .filter { it.isEnabled }
+                .any { item -> isAddressMatch(address, item.text) }
+
+            if (isBlacklisted) {
+                android.util.Log.d("X5AutoAccept", "Пропущен (Чёрный список): $displayAddress")
+                if (AppPrefs.isAutoLockAfterAction(context)) {
+                    handler.postDelayed({
+                        lockScreenIfPossible()
+                    }, 3000L)
+                }
+                handler.postDelayed({ isProcessing.set(false) }, 15_000L)
+                return
+            }
+            val distanceResult = RouteDistanceHelper.calculateDistanceKm(context, address)
+            if (distanceResult == null) {
+                android.util.Log.d("X5AutoAccept", "Пропущен (нет гео/маршрута): $displayAddress")
+                if (AppPrefs.isAutoLockAfterAction(context)) {
+                    handler.postDelayed({
+                        lockScreenIfPossible()
+                    }, 3000L)
+                }
+                handler.postDelayed({ isProcessing.set(false) }, 15_000L)
+                return
+            }
+
+            val maxDistanceKm = AppPrefs.getMaxDistanceKm(context).toDouble()
+            val distanceKm = distanceResult.distanceKm
+            if (distanceKm <= maxDistanceKm) {
+                handler.postDelayed({
+                    val clicked = clickAcceptButton()
+                    val distanceText = String.format(java.util.Locale.US, "%.2f", distanceKm)
+                    val limitText = String.format(java.util.Locale.US, "%.1f", maxDistanceKm)
+                    if (clicked) {
+                        if (AppPrefs.isSoundOnAccept(context)) {
+                            SoundAlertHelper.playAcceptSound(context)
+                        }
+                        val suffix = if (distanceResult.usedFallback) " ~" else ""
+                        android.util.Log.d("X5AutoAccept", "Принят (путь $distanceText км$suffix <= $limitText км): $displayAddress")
+                        if (AppPrefs.isAutoLockAfterAction(context)) {
+                            handler.postDelayed({
+                                lockScreenIfPossible()
+                            }, 2000L)
+                        }
+                    } else {
+                        android.util.Log.d("X5AutoAccept", "Не удалось нажать «Принять»: $displayAddress")
+                    }
+                    handler.postDelayed({ isProcessing.set(false) }, 15_000L)
+                }, delayMs)
+            } else {
+                val distanceText = String.format(java.util.Locale.US, "%.2f", distanceKm)
+                val limitText = String.format(java.util.Locale.US, "%.1f", maxDistanceKm)
+                val suffix = if (distanceResult.usedFallback) " ~" else ""
+                android.util.Log.d("X5AutoAccept", "Пропущен (путь $distanceText км$suffix > $limitText км): $displayAddress")
+                if (AppPrefs.isAutoLockAfterAction(context)) {
+                    handler.postDelayed({
+                        lockScreenIfPossible()
+                    }, 3000L)
+                }
+                handler.postDelayed({ isProcessing.set(false) }, 15_000L)
+            }
+            return
+        }
+
+        val isMatch = AppPrefs.getAddresses(context)
+            .asSequence()
+            .filter { it.isEnabled }
+            .any { item -> isAddressMatch(address, item.address) }
+
+        if (isMatch) {
+            handler.postDelayed({
+                val clicked = clickAcceptButton()
+                if (clicked) {
+                    if (AppPrefs.isSoundOnAccept(context)) {
+                        SoundAlertHelper.playAcceptSound(context)
+                    }
+                    android.util.Log.d("X5AutoAccept", "Принят: $displayAddress")
+                    if (AppPrefs.isAutoLockAfterAction(context)) {
+                        handler.postDelayed({
+                            lockScreenIfPossible()
+                        }, 2000L)
+                    }
+                } else {
+                    android.util.Log.d("X5AutoAccept", "Не удалось нажать «Принять»: $displayAddress")
+                }
+                handler.postDelayed({ isProcessing.set(false) }, 15_000L)
+            }, delayMs)
+            return
+        }
+
+        android.util.Log.d("X5AutoAccept", "Пропущен (не в белом списке): $displayAddress")
+        if (AppPrefs.isAutoLockAfterAction(context)) {
+            handler.postDelayed({
+                lockScreenIfPossible()
+            }, 3000L)
+        }
+        handler.postDelayed({ isProcessing.set(false) }, 15_000L)
+    }
+
+    private fun collectTexts(node: AccessibilityNodeInfo, out: MutableList<String>) {
+        val text = node.text?.toString()?.trim().orEmpty()
+        if (text.isNotEmpty()) {
+            out.add(text)
+        }
+        val description = node.contentDescription?.toString()?.trim().orEmpty()
+        if (description.isNotEmpty() && description != text) {
+            out.add(description)
+        }
+        for (index in 0 until node.childCount) {
+            val child = node.getChild(index) ?: continue
+            try {
+                collectTexts(child, out)
+            } finally {
+                child.recycle()
+            }
+        }
+    }
+
+    private fun extractAddress(texts: List<String>): String {
+        val marker = texts.firstOrNull { text ->
+            val lower = text.lowercase()
+            lower.contains("по адресу") || lower.contains("направляйтесь в")
+        } ?: return ""
+
+        val lower = marker.lowercase()
+        val idx = when {
+            lower.contains("по адресу") -> lower.indexOf("по адресу") + "по адресу".length
+            lower.contains("направляйтесь в") -> lower.indexOf("направляйтесь в") + "направляйтесь в".length
+            else -> -1
+        }
+        val extracted = if (idx >= 0 && idx < marker.length) {
+            marker.substring(idx)
+        } else {
+            marker
+        }
+        return extracted.trim(' ', ':', '-', '—', '.', ',', '\n', '\t')
+    }
+
+    private fun buildSignature(address: String, texts: List<String>): String {
+        val normalizedAddress = AppPrefs.normalizeAddress(address)
+        if (normalizedAddress.isNotEmpty()) {
+            return normalizedAddress
+        }
+        return AppPrefs.normalizeAddress(texts.take(6).joinToString("|"))
+    }
+
+    private fun normalizeAddressTokens(raw: String): Set<String> {
+        val noiseWords = setOf(
+            "ул", "улица", "пр", "проспект", "наб", "набережная", "пер", "переулок",
+            "ш", "шоссе", "д", "дом", "лит", "литера", "г", "спб", "санкт", "петербург", "uds"
+        )
+        val lowered = raw.lowercase().replace('ё', 'е')
+        val noPunctuation = lowered.replace(Regex("[,.:;\"'()\\[\\]{}\\-_/\\\\]"), " ")
+        val glued = Regex("(\\d+)\\s*(?:к|корп|корпус|с|стр|строение)\\.?\\s*(\\d+)")
+            .replace(noPunctuation) { match ->
+                "${match.groupValues[1]}к${match.groupValues[2]}"
+            }
+        return glued
+            .split(Regex("\\s+"))
+            .asSequence()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .filterNot { it in noiseWords }
+            .filterNot { it.length == 1 && it[0].isLetter() }
+            .toSet()
+    }
+
+    private fun isAddressMatch(screenAddress: String, ruleAddress: String): Boolean {
+        val screenTokens = normalizeAddressTokens(screenAddress)
+        val ruleTokens = normalizeAddressTokens(ruleAddress)
+        if (ruleTokens.isEmpty()) {
+            return false
+        }
+        return screenTokens.containsAll(ruleTokens)
+    }
+
+    private fun clickAcceptButton(): Boolean {
+        val root = rootInActiveWindow ?: return false
+        try {
+            val queue: ArrayDeque<AccessibilityNodeInfo> = ArrayDeque()
+            queue.add(root)
+            while (queue.isNotEmpty()) {
+                val node = queue.removeFirst()
+                val text = node.text?.toString().orEmpty()
+                val desc = node.contentDescription?.toString().orEmpty()
+                val isAccept = text.equals("Принять", ignoreCase = true) ||
+                    text.contains("принять", ignoreCase = true) ||
+                    desc.equals("Принять", ignoreCase = true) ||
+                    desc.contains("принять", ignoreCase = true)
+                if (isAccept && performClick(node)) {
+                    return true
+                }
+                val childCount = node.childCount
+                for (index in 0 until childCount) {
+                    val child = node.getChild(index) ?: continue
+                    queue.addLast(child)
+                }
+            }
+            return false
+        } finally {
+            runCatching { root.recycle() }
+        }
+    }
+
+    private fun performClick(node: AccessibilityNodeInfo): Boolean {
+        var current: AccessibilityNodeInfo? = node
+        while (current != null) {
+            if (current.isClickable) {
+                val target = current
+                val clicked = dispatchTapGesture(target) || target.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                if (current !== node) {
+                    current.recycle()
+                }
+                return clicked
+            }
+            val parent = current.parent
+            if (current !== node) {
+                current.recycle()
+            }
+            current = parent
+        }
+        return false
+    }
+
+    private fun dispatchTapGesture(node: AccessibilityNodeInfo): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) {
+            return false
+        }
+
+        val rect = Rect()
+        node.getBoundsInScreen(rect)
+        if (rect.isEmpty) {
+            return false
+        }
+
+        val safeLeft = rect.left + 5
+        val safeRight = rect.right - 5
+        val safeTop = rect.top + 5
+        val safeBottom = rect.bottom - 5
+        if (safeLeft >= safeRight || safeTop >= safeBottom) {
+            return false
+        }
+
+        val centerX = rect.centerX().toFloat()
+        val centerY = rect.centerY().toFloat()
+        val startX = (centerX + Random.nextInt(-25, 26)).coerceIn(safeLeft.toFloat(), safeRight.toFloat())
+        val startY = (centerY + Random.nextInt(-12, 13)).coerceIn(safeTop.toFloat(), safeBottom.toFloat())
+
+        val endX = (startX + Random.nextInt(-3, 4)).coerceIn(safeLeft.toFloat(), safeRight.toFloat())
+        val endY = (startY + Random.nextInt(-3, 4)).coerceIn(safeTop.toFloat(), safeBottom.toFloat())
+
+        val path = Path().apply {
+            moveTo(startX, startY)
+            lineTo(endX, endY)
+        }
+        val durationMs = Random.nextLong(55L, 126L)
+        val stroke = GestureDescription.StrokeDescription(path, 0L, durationMs)
+        val gesture = GestureDescription.Builder().addStroke(stroke).build()
+        val latch = java.util.concurrent.CountDownLatch(1)
+        val dispatched = AtomicBoolean(false)
+        val completed = AtomicBoolean(false)
+
+        val scheduled = dispatchGesture(
+            gesture,
+            object : GestureResultCallback() {
+                override fun onCompleted(gestureDescription: GestureDescription?) {
+                    completed.set(true)
+                    dispatched.set(true)
+                    latch.countDown()
+                }
+
+                override fun onCancelled(gestureDescription: GestureDescription?) {
+                    val fallback = node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                    dispatched.set(fallback)
+                    latch.countDown()
+                }
+            },
+            null
+        )
+
+        if (!scheduled) {
+            return node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+        }
+
+        runCatching { latch.await(500L, java.util.concurrent.TimeUnit.MILLISECONDS) }
+        return dispatched.get() || completed.get()
+    }
+
+    private fun lockScreenIfPossible() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN)
+        }
+    }
+}
+
+================================================================================
+FILE: app/src/main/java/com/example/x5autoaccept/OrderNotificationService.kt
+================================================================================
+package com.example.x5autoaccept
+
+import android.app.Notification
+import android.app.PendingIntent
+import android.content.Intent
+import android.os.PowerManager
+import android.service.notification.NotificationListenerService
+import android.service.notification.StatusBarNotification
+
+class OrderNotificationService : NotificationListenerService() {
+
+    override fun onNotificationPosted(sbn: StatusBarNotification?) {
+        val notification = sbn ?: return
+        val context = applicationContext
+        if (!AppPrefs.isAutoAcceptEnabled(context)) {
+            return
+        }
+        if (!shouldHandleNotification(notification)) {
+            return
+        }
+
+        android.util.Log.d("X5AutoAccept", "Получен пуш от X5, открываю...")
+        wakeScreen()
+        launchWakeActivity(notification)
+    }
+
+    private fun shouldHandleNotification(sbn: StatusBarNotification): Boolean {
+        val targetPackage = "com.x5.courierapp"
+        val packageName = sbn.packageName.orEmpty()
+        if (packageName == targetPackage) {
+            return true
+        }
+
+        val extras = sbn.notification.extras
+        val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
+        val text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty()
+        val bigText = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString().orEmpty()
+        val combined = "$title $text $bigText".lowercase()
+        return combined.contains("новый заказ")
+    }
+
+    @Suppress("DEPRECATION")
+    private fun wakeScreen() {
+        val powerManager = getSystemService(POWER_SERVICE) as PowerManager
+        val wakeLock = powerManager.newWakeLock(
+            PowerManager.SCREEN_BRIGHT_WAKE_LOCK or
+                PowerManager.ACQUIRE_CAUSES_WAKEUP or
+                PowerManager.ON_AFTER_RELEASE,
+            "X5AutoAccept:OrderWakeLock"
+        )
+        wakeLock.acquire(5000L)
+    }
+
+    private fun launchWakeActivity(sbn: StatusBarNotification) {
+        val intent = Intent(this, WakeActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            putExtra(WakeActivity.EXTRA_TARGET_PACKAGE, sbn.packageName)
+            putExtra(WakeActivity.EXTRA_PENDING_INTENT, sbn.notification.contentIntent as PendingIntent?)
+        }
+        runCatching { startActivity(intent) }
+    }
+}
+
+================================================================================
+FILE: app/src/main/java/com/example/x5autoaccept/RouteDistanceHelper.kt
+================================================================================
+package com.example.x5autoaccept
+
+import android.Manifest
+import android.content.Context
+import android.location.Geocoder
+import android.location.Location
+import android.location.LocationListener
+import android.location.LocationManager
+import android.os.Build
+import android.os.Bundle
+import android.os.HandlerThread
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+import java.util.Locale
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+
+data class RouteDistanceResult(
+    val distanceKm: Double,
+    val usedFallback: Boolean,
+)
+
+object RouteDistanceHelper {
+
+    fun calculateDistanceKm(context: Context, address: String): RouteDistanceResult? {
+        val courierLocation = getCourierLocation(context) ?: return null
+        val shopCoords = getShopCoordinates(context, address) ?: return null
+        val osrmDistanceKm = getOsrmDistanceKm(
+            courierLat = courierLocation.latitude,
+            courierLon = courierLocation.longitude,
+            shopLat = shopCoords.first,
+            shopLon = shopCoords.second,
+            routeProfile = AppPrefs.ROUTE_PROFILE_FOOT,
+        )
+        if (osrmDistanceKm != null) {
+            return RouteDistanceResult(distanceKm = osrmDistanceKm, usedFallback = false)
+        }
+
+        val results = FloatArray(1)
+        Location.distanceBetween(
+            courierLocation.latitude,
+            courierLocation.longitude,
+            shopCoords.first,
+            shopCoords.second,
+            results,
+        )
+        val straightKm = results[0].toDouble() / 1000.0
+        return RouteDistanceResult(distanceKm = straightKm * 1.35, usedFallback = true)
+    }
+
+    private fun getCourierLocation(context: Context): Location? {
+        val manager = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return null
+        if (!hasLocationPermission(context)) {
+            return null
+        }
+
+        val providers = listOf(
+            LocationManager.GPS_PROVIDER,
+            LocationManager.NETWORK_PROVIDER,
+            LocationManager.PASSIVE_PROVIDER,
+        )
+        val lastKnown = providers
+            .mapNotNull { provider ->
+                runCatching { manager.getLastKnownLocation(provider) }.getOrNull()
+            }
+            .maxByOrNull { it.time }
+
+        if (lastKnown != null) {
+            return lastKnown
+        }
+
+        return requestSingleLocation(manager, providers)
+    }
+
+    private fun requestSingleLocation(manager: LocationManager, providers: List<String>): Location? {
+        val availableProviders = providers.filter { provider ->
+            runCatching { manager.isProviderEnabled(provider) }.getOrDefault(false)
+        }
+        if (availableProviders.isEmpty()) {
+            return null
+        }
+
+        val latch = CountDownLatch(1)
+        var result: Location? = null
+        val thread = HandlerThread("x5-location")
+        thread.start()
+        val listener = object : LocationListener {
+            override fun onLocationChanged(location: Location) {
+                result = location
+                latch.countDown()
+            }
+
+            override fun onProviderDisabled(provider: String) {}
+            override fun onProviderEnabled(provider: String) {}
+
+            @Deprecated("Deprecated in Java")
+            override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) {}
+        }
+
+        try {
+            availableProviders.forEach { provider ->
+                runCatching {
+                    manager.requestLocationUpdates(provider, 0L, 0f, listener, thread.looper)
+                }
+            }
+            latch.await(2, TimeUnit.SECONDS)
+        } catch (_: Exception) {
+            return result
+        } finally {
+            runCatching { manager.removeUpdates(listener) }
+            thread.quitSafely()
+        }
+
+        if (result != null) {
+            return result
+        }
+
+        return availableProviders
+            .mapNotNull { provider -> runCatching { manager.getLastKnownLocation(provider) }.getOrNull() }
+            .maxByOrNull { it.time }
+    }
+
+    private fun hasLocationPermission(context: Context): Boolean {
+        val fineGranted = context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        val coarseGranted = context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        return fineGranted || coarseGranted
+    }
+
+    private fun getShopCoordinates(context: Context, address: String): Pair<Double, Double>? {
+        val cached = AppPrefs.getCachedCoordinates(context, address)
+        if (cached != null) {
+            return cached
+        }
+
+        val fromGeocoder = geocodeWithAndroid(context, address)
+        if (fromGeocoder != null) {
+            AppPrefs.putCachedCoordinates(context, address, fromGeocoder.first, fromGeocoder.second)
+            return fromGeocoder
+        }
+
+        val fromNominatim = geocodeWithNominatim(address)
+        if (fromNominatim != null) {
+            AppPrefs.putCachedCoordinates(context, address, fromNominatim.first, fromNominatim.second)
+            return fromNominatim
+        }
+
+        return null
+    }
+
+    private fun geocodeWithAndroid(context: Context, address: String): Pair<Double, Double>? {
+        return runCatching {
+            val geocoder = Geocoder(context, Locale.getDefault())
+            @Suppress("DEPRECATION")
+            val results = geocoder.getFromLocationName(address, 1)
+            val first = results?.firstOrNull() ?: return@runCatching null
+            Pair(first.latitude, first.longitude)
+        }.getOrNull()
+    }
+
+    private fun geocodeWithNominatim(address: String): Pair<Double, Double>? {
+        return runCatching {
+            val encoded = URLEncoder.encode(address, "UTF-8")
+            val url = URL("https://nominatim.openstreetmap.org/search?format=json&limit=1&q=$encoded")
+            val connection = (url.openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 2500
+                readTimeout = 2500
+                setRequestProperty("User-Agent", "X5AutoAcceptApp/1.0")
+                setRequestProperty("Accept", "application/json")
+            }
+            try {
+                val code = connection.responseCode
+                val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+                val body = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                if (code !in 200..299 || body.isBlank()) {
+                    return@runCatching null
+                }
+                val json = org.json.JSONArray(body)
+                val item = json.optJSONObject(0) ?: return@runCatching null
+                val lat = item.optString("lat").toDoubleOrNull() ?: return@runCatching null
+                val lon = item.optString("lon").toDoubleOrNull() ?: return@runCatching null
+                Pair(lat, lon)
+            } finally {
+                connection.disconnect()
+            }
+        }.getOrNull()
+    }
+
+    private fun getOsrmDistanceKm(
+        courierLat: Double,
+        courierLon: Double,
+        shopLat: Double,
+        shopLon: Double,
+        routeProfile: String,
+    ): Double? {
+        return runCatching {
+            val safeProfile = AppPrefs.ROUTE_PROFILE_FOOT
+            val url = URL(
+                "https://router.project-osrm.org/route/v1/$safeProfile/$courierLon,$courierLat;$shopLon,$shopLat?overview=false"
+            )
+            val connection = (url.openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 2500
+                readTimeout = 2500
+                setRequestProperty("User-Agent", "X5AutoAcceptApp/1.0")
+                setRequestProperty("Accept", "application/json")
+            }
+            try {
+                val code = connection.responseCode
+                val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+                val body = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                if (code !in 200..299 || body.isBlank()) {
+                    return@runCatching null
+                }
+                val root = JSONObject(body)
+                val routes = root.optJSONArray("routes") ?: return@runCatching null
+                val route = routes.optJSONObject(0) ?: return@runCatching null
+                val meters = route.optDouble("distance", Double.NaN)
+                if (meters.isNaN()) {
+                    return@runCatching null
+                }
+                meters / 1000.0
+            } finally {
+                connection.disconnect()
+            }
+        }.getOrNull()
+    }
+}
+
+================================================================================
+FILE: app/src/main/java/com/example/x5autoaccept/SoundAlertHelper.kt
+================================================================================
+package com.example.x5autoaccept
+
+import android.content.Context
+import android.media.AudioAttributes
+import android.media.AudioManager
+import android.media.MediaPlayer
+import android.media.Ringtone
+import android.media.RingtoneManager
+import android.media.ToneGenerator
+import android.net.Uri
+import android.os.Build
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
+import kotlin.concurrent.thread
+import java.util.concurrent.atomic.AtomicBoolean
+
+object SoundAlertHelper {
+
+    private val playing = AtomicBoolean(false)
+    @Volatile
+    private var playId: Long = 0L
+    @Volatile
+    private var activeRingtone: Ringtone? = null
+    @Volatile
+    private var activePlayer: MediaPlayer? = null
+    @Volatile
+    private var activeTone: ToneGenerator? = null
+    @Volatile
+    private var activeVibrator: Vibrator? = null
+
+    fun playAcceptSound(context: Context) {
+        val appContext = context.applicationContext
+        stopSound()
+        val id = System.nanoTime()
+        playId = id
+        playing.set(true)
+        thread(name = "X5SoundAlert", isDaemon = true) {
+            try {
+                vibrateAccept(appContext)
+                playSoundInternal(appContext, id)
+            } finally {
+                if (playId == id) {
+                    playing.set(false)
+                }
+            }
+        }
+    }
+
+    fun stopSound() {
+        playId = System.nanoTime()
+        playing.set(false)
+        runCatching { activeRingtone?.takeIf { it.isPlaying }?.stop() }
+        activeRingtone = null
+        runCatching { activePlayer?.setOnCompletionListener(null) }
+        runCatching { activePlayer?.takeIf { it.isPlaying }?.stop() }
+        runCatching { activePlayer?.release() }
+        activePlayer = null
+        runCatching { activeTone?.release() }
+        activeTone = null
+        runCatching { activeVibrator?.cancel() }
+        activeVibrator = null
+    }
+
+    private fun vibrateAccept(context: Context, pulse: Boolean = false) {
+        val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val manager = context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
+            manager?.defaultVibrator
+        } else {
+            @Suppress("DEPRECATION")
+            context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+        } ?: return
+        activeVibrator = vibrator
+
+        val pattern = if (pulse) longArrayOf(0L, 180L, 80L, 180L) else longArrayOf(0L, 200L, 100L, 250L)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            vibrator.vibrate(VibrationEffect.createWaveform(pattern, -1))
+        } else {
+            @Suppress("DEPRECATION")
+            vibrator.vibrate(pattern, -1)
+        }
+    }
+
+    private fun isPlaying(id: Long): Boolean = playing.get() && playId == id
+
+    private fun playSoundInternal(context: Context, id: Long) {
+        val soundType = AppPrefs.getSoundType(context)
+        if (soundType == AppPrefs.SOUND_TYPE_CUSTOM_URI) {
+            val customUri = AppPrefs.getCustomSoundUri(context)
+            if (!customUri.isNullOrBlank() && playCustomSound(context, customUri, id)) {
+                return
+            }
+        }
+        playBuiltInSound(context, soundType, id)
+    }
+
+    private fun playCustomSound(context: Context, uriString: String, id: Long): Boolean {
+        val uri = runCatching { Uri.parse(uriString) }.getOrNull() ?: return false
+        val attrs = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_ALARM)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build()
+
+        val ringtone = runCatching { RingtoneManager.getRingtone(context, uri) }.getOrNull()
+        if (ringtone != null) {
+            return runCatching {
+                activeRingtone = ringtone
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    ringtone.isLooping = false
+                }
+                ringtone.audioAttributes = attrs
+                val startedAt = System.currentTimeMillis()
+                while (isPlaying(id) && System.currentTimeMillis() - startedAt < 10_000L) {
+                    if (!ringtone.isPlaying) {
+                        ringtone.play()
+                    }
+                    Thread.sleep(250L)
+                }
+                runCatching { if (ringtone.isPlaying) ringtone.stop() }
+                if (activeRingtone === ringtone) {
+                    activeRingtone = null
+                }
+                true
+            }.getOrElse {
+                runCatching { if (ringtone.isPlaying) ringtone.stop() }
+                if (activeRingtone === ringtone) {
+                    activeRingtone = null
+                }
+                false
+            }
+        }
+
+        val player = MediaPlayer()
+        return runCatching {
+            activePlayer = player
+            player.setAudioAttributes(attrs)
+            player.setDataSource(context, uri)
+            player.isLooping = true
+            player.prepare()
+            player.start()
+            val startedAt = System.currentTimeMillis()
+            val durationMs = player.duration.takeIf { it > 0 } ?: 10_000
+            val maxMs = if (durationMs < 4_000) 10_000L else minOf(12_000L, durationMs.toLong() + 500L)
+            while (isPlaying(id) && System.currentTimeMillis() - startedAt < maxMs) {
+                Thread.sleep(200L)
+            }
+            runCatching { if (player.isPlaying) player.stop() }
+            runCatching { player.release() }
+            if (activePlayer === player) {
+                activePlayer = null
+            }
+            true
+        }.getOrElse {
+            runCatching { player.release() }
+            if (activePlayer === player) {
+                activePlayer = null
+            }
+            false
+        }
+    }
+
+    private fun playBuiltInSound(context: Context, soundType: String, id: Long) {
+        val toneGen = runCatching { ToneGenerator(AudioManager.STREAM_ALARM, 100) }.getOrNull() ?: return
+        activeTone = toneGen
+        try {
+            val tones = intArrayOf(
+                ToneGenerator.TONE_CDMA_ALERT_CALL_GUARD,
+                ToneGenerator.TONE_DTMF_9,
+                ToneGenerator.TONE_DTMF_5,
+                ToneGenerator.TONE_CDMA_ALERT_CALL_GUARD
+            )
+            val startedAt = System.currentTimeMillis()
+            var index = 0
+            var nextVibeAt = 0L
+            while (isPlaying(id) && System.currentTimeMillis() - startedAt < 10_000L) {
+                val now = System.currentTimeMillis()
+                if (now >= nextVibeAt) {
+                    vibrateAccept(context, pulse = true)
+                    nextVibeAt = now + 1500L
+                }
+                toneGen.startTone(tones[index % tones.size], 320)
+                Thread.sleep(400L)
+                index++
+            }
+        } finally {
+            runCatching { toneGen.release() }
+            if (activeTone === toneGen) {
+                activeTone = null
+            }
+        }
+    }
+}
+
+================================================================================
+FILE: app/src/main/java/com/example/x5autoaccept/WakeActivity.kt
+================================================================================
+package com.example.x5autoaccept
+
+import android.app.Activity
+import android.app.KeyguardManager
+import android.app.PendingIntent
+import android.content.Intent
+import android.os.Build
+import android.os.Bundle
+import android.view.WindowManager
+
+class WakeActivity : Activity() {
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            setShowWhenLocked(true)
+            setTurnScreenOn(true)
+        } else {
+            @Suppress("DEPRECATION")
+            window.addFlags(
+                WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
+                    WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
+            )
+        }
+
+        @Suppress("DEPRECATION")
+        window.addFlags(
+            WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON or
+                WindowManager.LayoutParams.FLAG_ALLOW_LOCK_WHILE_SCREEN_ON
+        )
+
+        val keyguardManager = getSystemService(KEYGUARD_SERVICE) as KeyguardManager
+        if (keyguardManager.isKeyguardLocked) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                keyguardManager.requestDismissKeyguard(
+                    this,
+                    object : KeyguardManager.KeyguardDismissCallback() {
+                        override fun onDismissSucceeded() {
+                            launchTargetApp()
+                            finish()
+                        }
+
+                        override fun onDismissCancelled() {
+                            finish()
+                        }
+
+                        override fun onDismissError() {
+                            launchTargetApp()
+                            finish()
+                        }
+                    }
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                window.addFlags(WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD)
+                launchTargetApp()
+                finish()
+            }
+        } else {
+            launchTargetApp()
+            finish()
+        }
+    }
+
+    private fun launchTargetApp() {
+        val pendingIntent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            intent.getParcelableExtra(EXTRA_PENDING_INTENT, PendingIntent::class.java)
+        } else {
+            @Suppress("DEPRECATION")
+            intent.getParcelableExtra<PendingIntent>(EXTRA_PENDING_INTENT)
+        }
+        if (pendingIntent != null) {
+            val sent = runCatching { pendingIntent.send() }.isSuccess
+            if (sent) {
+                return
+            }
+        }
+
+        val packageName = intent.getStringExtra(EXTRA_TARGET_PACKAGE).orEmpty()
+        if (packageName.isBlank()) {
+            return
+        }
+        val launchIntent = packageManager.getLaunchIntentForPackage(packageName)?.apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        } ?: return
+        runCatching { startActivity(launchIntent) }
+    }
+
+    companion object {
+        const val EXTRA_PENDING_INTENT = "extra_pending_intent"
+        const val EXTRA_TARGET_PACKAGE = "extra_target_package"
+    }
+}
+
+================================================================================
+FILE: app/src/main/java/com/example/x5autoaccept/ui/theme/Color.kt
+================================================================================
+package com.example.x5autoaccept.ui.theme
+
+import androidx.compose.ui.graphics.Color
+
+val X5Green = Color(0xFF0F5A05)
+val X5DarkGreen = Color(0xFF05310A)
+val X5Lime = Color(0xFF5FAF2D)
+val X5SoftText = Color(0xFFC8E6C9)
+
+val X5NightBackground = Color(0xFF041205)
+val X5NightSurface = Color(0xFF0A260C)
+val X5NightAccent = Color(0xFF4C9A22)
+val X5NightText = Color(0xFFE8F5E9)
+val X5NightSecondaryText = Color(0xFFA5D6A7)
+val X5NightField = Color(0xFF071C09)
+
+================================================================================
+FILE: app/src/main/java/com/example/x5autoaccept/ui/theme/Theme.kt
+================================================================================
+package com.example.x5autoaccept.ui.theme
+
+import android.app.Activity
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
+
+private val DarkColorScheme = darkColorScheme(
+    primary = X5NightAccent,
+    onPrimary = X5NightText,
+    primaryContainer = X5NightSurface,
+    onPrimaryContainer = X5NightText,
+    secondary = X5NightAccent,
+    onSecondary = X5NightBackground,
+    secondaryContainer = X5NightSurface,
+    onSecondaryContainer = X5NightText,
+    tertiary = X5NightAccent,
+    onTertiary = X5NightBackground,
+    background = X5NightBackground,
+    onBackground = X5NightText,
+    surface = X5NightSurface,
+    onSurface = X5NightText,
+    surfaceVariant = X5NightField,
+    onSurfaceVariant = X5NightSecondaryText,
+    outline = X5NightAccent.copy(alpha = 0.35f),
+    error = Color(0xFFFF6B6B),
+    onError = Color.White,
+)
+
+private val LightColorScheme = lightColorScheme(
+    primary = X5Lime,
+    onPrimary = X5DarkGreen,
+    primaryContainer = X5DarkGreen,
+    onPrimaryContainer = Color.White,
+    secondary = X5Lime,
+    onSecondary = X5DarkGreen,
+    secondaryContainer = X5DarkGreen,
+    onSecondaryContainer = Color.White,
+    tertiary = X5Lime,
+    onTertiary = X5DarkGreen,
+    background = X5Green,
+    onBackground = Color.White,
+    surface = X5DarkGreen,
+    onSurface = Color.White,
+    surfaceVariant = X5DarkGreen,
+    onSurfaceVariant = X5SoftText,
+    outline = X5Lime.copy(alpha = 0.4f),
+    error = Color(0xFFFF6B6B),
+    onError = Color.White,
+)
+
+@Composable
+fun X5AutoAcceptTheme(
+    darkTheme: Boolean = isSystemInDarkTheme(),
+    content: @Composable () -> Unit,
+) {
+    val colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme
+    val view = LocalView.current
+    if (!view.isInEditMode) {
+        SideEffect {
+            val window = (view.context as? Activity)?.window ?: return@SideEffect
+            window.statusBarColor = colorScheme.background.toArgb()
+            window.navigationBarColor = colorScheme.background.toArgb()
+            WindowCompat.getInsetsController(window, view).apply {
+                isAppearanceLightStatusBars = false
+                isAppearanceLightNavigationBars = false
+            }
+        }
+    }
+
+    MaterialTheme(
+        colorScheme = colorScheme,
+        typography = Typography,
+        content = content
+    )
+}
+
+================================================================================
+FILE: app/src/main/java/com/example/x5autoaccept/ui/theme/Type.kt
+================================================================================
+package com.example.x5autoaccept.ui.theme
+
+import androidx.compose.material3.Typography
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+
+// Set of Material typography styles to start with
+val Typography = Typography(
+    bodyLarge = TextStyle(
+        fontFamily = FontFamily.Default,
+        fontWeight = FontWeight.Normal,
+        fontSize = 16.sp,
+        lineHeight = 24.sp,
+        letterSpacing = 0.5.sp
+    )
+    /* Other default text styles to override
+    titleLarge = TextStyle(
+        fontFamily = FontFamily.Default,
+        fontWeight = FontWeight.Normal,
+        fontSize = 22.sp,
+        lineHeight = 28.sp,
+        letterSpacing = 0.sp
+    ),
+    labelSmall = TextStyle(
+        fontFamily = FontFamily.Default,
+        fontWeight = FontWeight.Medium,
+        fontSize = 11.sp,
+        lineHeight = 16.sp,
+        letterSpacing = 0.5.sp
+    )
+    */
+)
+
+================================================================================
+FILE: app/src/main/keepRules/rules.keep
+================================================================================
+# Add project specific R8 rules here.
+# AGP will combine all keep rule files in src/main/keepRules to pass to R8
+#
+# For more details, see
+#   https://d.android.com/r/tools/r8/keep-rules
+
+# If your project uses WebView with JS, uncomment the following
+# and specify the fully qualified class name to the JavaScript interface
+# class:
+#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
+#   public *;
+#}
+
+================================================================================
+FILE: app/src/main/res/drawable/ic_launcher_background.xml
+================================================================================
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#3DDC84"
+        android:pathData="M0,0h108v108h-108z" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M9,0L9,108"
+        android:strokeWidth="0.8"
+        android:strokeColor="#33FFFFFF" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M19,0L19,108"
+        android:strokeWidth="0.8"
+        android:strokeColor="#33FFFFFF" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M29,0L29,108"
+        android:strokeWidth="0.8"
+        android:strokeColor="#33FFFFFF" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M39,0L39,108"
+        android:strokeWidth="0.8"
+        android:strokeColor="#33FFFFFF" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M49,0L49,108"
+        android:strokeWidth="0.8"
+        android:strokeColor="#33FFFFFF" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M59,0L59,108"
+        android:strokeWidth="0.8"
+        android:strokeColor="#33FFFFFF" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M69,0L69,108"
+        android:strokeWidth="0.8"
+        android:strokeColor="#33FFFFFF" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M79,0L79,108"
+        android:strokeWidth="0.8"
+        android:strokeColor="#33FFFFFF" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M89,0L89,108"
+        android:strokeWidth="0.8"
+        android:strokeColor="#33FFFFFF" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M99,0L99,108"
+        android:strokeWidth="0.8"
+        android:strokeColor="#33FFFFFF" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M0,9L108,9"
+        android:strokeWidth="0.8"
+        android:strokeColor="#33FFFFFF" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M0,19L108,19"
+        android:strokeWidth="0.8"
+        android:strokeColor="#33FFFFFF" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M0,29L108,29"
+        android:strokeWidth="0.8"
+        android:strokeColor="#33FFFFFF" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M0,39L108,39"
+        android:strokeWidth="0.8"
+        android:strokeColor="#33FFFFFF" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M0,49L108,49"
+        android:strokeWidth="0.8"
+        android:strokeColor="#33FFFFFF" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M0,59L108,59"
+        android:strokeWidth="0.8"
+        android:strokeColor="#33FFFFFF" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M0,69L108,69"
+        android:strokeWidth="0.8"
+        android:strokeColor="#33FFFFFF" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M0,79L108,79"
+        android:strokeWidth="0.8"
+        android:strokeColor="#33FFFFFF" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M0,89L108,89"
+        android:strokeWidth="0.8"
+        android:strokeColor="#33FFFFFF" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M0,99L108,99"
+        android:strokeWidth="0.8"
+        android:strokeColor="#33FFFFFF" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M19,29L89,29"
+        android:strokeWidth="0.8"
+        android:strokeColor="#33FFFFFF" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M19,39L89,39"
+        android:strokeWidth="0.8"
+        android:strokeColor="#33FFFFFF" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M19,49L89,49"
+        android:strokeWidth="0.8"
+        android:strokeColor="#33FFFFFF" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M19,59L89,59"
+        android:strokeWidth="0.8"
+        android:strokeColor="#33FFFFFF" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M19,69L89,69"
+        android:strokeWidth="0.8"
+        android:strokeColor="#33FFFFFF" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M19,79L89,79"
+        android:strokeWidth="0.8"
+        android:strokeColor="#33FFFFFF" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M29,19L29,89"
+        android:strokeWidth="0.8"
+        android:strokeColor="#33FFFFFF" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M39,19L39,89"
+        android:strokeWidth="0.8"
+        android:strokeColor="#33FFFFFF" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M49,19L49,89"
+        android:strokeWidth="0.8"
+        android:strokeColor="#33FFFFFF" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M59,19L59,89"
+        android:strokeWidth="0.8"
+        android:strokeColor="#33FFFFFF" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M69,19L69,89"
+        android:strokeWidth="0.8"
+        android:strokeColor="#33FFFFFF" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M79,19L79,89"
+        android:strokeWidth="0.8"
+        android:strokeColor="#33FFFFFF" />
+</vector>
+
+================================================================================
+FILE: app/src/main/res/drawable/ic_launcher_foreground.xml
+================================================================================
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path android:pathData="M31,63.928c0,0 6.4,-11 12.1,-13.1c7.2,-2.6 26,-1.4 26,-1.4l38.1,38.1L107,108.928l-32,-1L31,63.928z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="85.84757"
+                android:endY="92.4963"
+                android:startX="42.9492"
+                android:startY="49.59793"
+                android:type="linear">
+                <item
+                    android:color="#44000000"
+                    android:offset="0.0" />
+                <item
+                    android:color="#00000000"
+                    android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillType="nonZero"
+        android:pathData="M65.3,45.828l3.8,-6.6c0.2,-0.4 0.1,-0.9 -0.3,-1.1c-0.4,-0.2 -0.9,-0.1 -1.1,0.3l-3.9,6.7c-6.3,-2.8 -13.4,-2.8 -19.7,0l-3.9,-6.7c-0.2,-0.4 -0.7,-0.5 -1.1,-0.3C38.8,38.328 38.7,38.828 38.9,39.228l3.8,6.6C36.2,49.428 31.7,56.028 31,63.928h46C76.3,56.028 71.8,49.428 65.3,45.828zM43.4,57.328c-0.8,0 -1.5,-0.5 -1.8,-1.2c-0.3,-0.7 -0.1,-1.5 0.4,-2.1c0.5,-0.5 1.4,-0.7 2.1,-0.4c0.7,0.3 1.2,1 1.2,1.8C45.3,56.528 44.5,57.328 43.4,57.328L43.4,57.328zM64.6,57.328c-0.8,0 -1.5,-0.5 -1.8,-1.2s-0.1,-1.5 0.4,-2.1c0.5,-0.5 1.4,-0.7 2.1,-0.4c0.7,0.3 1.2,1 1.2,1.8C66.5,56.528 65.6,57.328 64.6,57.328L64.6,57.328z"
+        android:strokeWidth="1"
+        android:strokeColor="#00000000" />
+</vector>
+
+================================================================================
+FILE: app/src/main/res/mipmap-hdpi/ic_launcher.png
+================================================================================
+[binary file omitted, 7710 bytes]
+
+================================================================================
+FILE: app/src/main/res/mipmap-hdpi/ic_launcher_round.webp
+================================================================================
+[binary file omitted, 2898 bytes]
+
+================================================================================
+FILE: app/src/main/res/mipmap-mdpi/ic_launcher.png
+================================================================================
+[binary file omitted, 3683 bytes]
+
+================================================================================
+FILE: app/src/main/res/mipmap-mdpi/ic_launcher_round.webp
+================================================================================
+[binary file omitted, 1772 bytes]
+
+================================================================================
+FILE: app/src/main/res/mipmap-xhdpi/ic_launcher.png
+================================================================================
+[binary file omitted, 12114 bytes]
+
+================================================================================
+FILE: app/src/main/res/mipmap-xhdpi/ic_launcher_round.webp
+================================================================================
+[binary file omitted, 3918 bytes]
+
+================================================================================
+FILE: app/src/main/res/mipmap-xxhdpi/ic_launcher.png
+================================================================================
+[binary file omitted, 25030 bytes]
+
+================================================================================
+FILE: app/src/main/res/mipmap-xxhdpi/ic_launcher_round.webp
+================================================================================
+[binary file omitted, 5914 bytes]
+
+================================================================================
+FILE: app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
+================================================================================
+[binary file omitted, 42396 bytes]
+
+================================================================================
+FILE: app/src/main/res/mipmap-xxxhdpi/ic_launcher_round.webp
+================================================================================
+[binary file omitted, 7778 bytes]
+
+================================================================================
+FILE: app/src/main/res/values/colors.xml
+================================================================================
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="purple_200">#FFBB86FC</color>
+    <color name="purple_500">#FF6200EE</color>
+    <color name="purple_700">#FF3700B3</color>
+    <color name="teal_200">#FF03DAC5</color>
+    <color name="teal_700">#FF018786</color>
+    <color name="black">#FF000000</color>
+    <color name="white">#FFFFFFFF</color>
+</resources>
+
+================================================================================
+FILE: app/src/main/res/values/strings.xml
+================================================================================
+<resources>
+    <string name="app_name">X5AutoAccept</string>
+    <string name="accessibility_service_description">Сервис читает экран курьерского приложения X5, чтобы автоматически принимать заказы по выбранным адресам.</string>
+    <string name="notification_service_label">Перехват уведомлений X5</string>
+</resources>
+
+================================================================================
+FILE: app/src/main/res/values/themes.xml
+================================================================================
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <style name="Theme.X5AutoAccept" parent="android:Theme.Material.Light.NoActionBar" />
+</resources>
+
+================================================================================
+FILE: app/src/main/res/xml/accessibility_service_config.xml
+================================================================================
+<?xml version="1.0" encoding="utf-8"?>
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:accessibilityEventTypes="typeWindowStateChanged|typeWindowContentChanged"
+    android:accessibilityFeedbackType="feedbackGeneric"
+    android:accessibilityFlags="flagReportViewIds|flagRetrieveInteractiveWindows"
+    android:canPerformGestures="true"
+    android:canRetrieveWindowContent="true"
+    android:description="@string/accessibility_service_description"
+    android:notificationTimeout="100" />
+
+================================================================================
+FILE: app/src/main/res/xml/backup_rules.xml
+================================================================================
+<?xml version="1.0" encoding="utf-8"?><!--
+   Sample backup rules file; uncomment and customize as necessary.
+   See https://developer.android.com/guide/topics/data/autobackup
+   for details.
+   Note: This file is ignored for devices older than API 31
+   See https://developer.android.com/about/versions/12/backup-restore
+-->
+<full-backup-content>
+    <!--
+   <include domain="sharedpref" path="."/>
+   <exclude domain="sharedpref" path="device.xml"/>
+-->
+</full-backup-content>
+
+================================================================================
+FILE: app/src/main/res/xml/data_extraction_rules.xml
+================================================================================
+<?xml version="1.0" encoding="utf-8"?><!--
+   Sample data extraction rules file; uncomment and customize as necessary.
+   See https://developer.android.com/about/versions/12/backup-restore#xml-changes
+   for details.
+-->
+<data-extraction-rules>
+    <cloud-backup>
+        <!-- TODO: Use <include> and <exclude> to control what is backed up.
+        <include .../>
+        <exclude .../>
+        -->
+    </cloud-backup>
+    <!--
+    <device-transfer>
+        <include .../>
+        <exclude .../>
+    </device-transfer>
+    -->
+</data-extraction-rules>
+
+================================================================================
+FILE: app/src/test/java/com/example/x5autoaccept/ExampleUnitTest.kt
+================================================================================
+package com.example.x5autoaccept
+
+import org.junit.Test
+
+import org.junit.Assert.*
+
+/**
+ * Example local unit test, which will execute on the development machine (host).
+ *
+ * See [testing documentation](http://d.android.com/tools/testing).
+ */
+class ExampleUnitTest {
+    @Test
+    fun addition_isCorrect() {
+        assertEquals(4, 2 + 2)
+    }
+}
+
+================================================================================
+FILE: build.gradle.kts
+================================================================================
+// Top-level build file where you can add configuration options common to all sub-projects/modules.
+plugins {
+    alias(libs.plugins.android.application) apply false
+    alias(libs.plugins.kotlin.compose) apply false
+}
+
+================================================================================
+FILE: gradle/gradle-daemon-jvm.properties
+================================================================================
+#This file is generated by updateDaemonJvm
+toolchainUrl.FREE_BSD.AARCH64=https\://api.foojay.io/disco/v3.0/ids/cf726b4a1c84b50457225f9bba6d7650/redirect
+toolchainUrl.FREE_BSD.X86_64=https\://api.foojay.io/disco/v3.0/ids/fa1e318c287360478e3c83a9a3ef1007/redirect
+toolchainUrl.LINUX.AARCH64=https\://api.foojay.io/disco/v3.0/ids/cf726b4a1c84b50457225f9bba6d7650/redirect
+toolchainUrl.LINUX.X86_64=https\://api.foojay.io/disco/v3.0/ids/fa1e318c287360478e3c83a9a3ef1007/redirect
+toolchainUrl.MAC_OS.AARCH64=https\://api.foojay.io/disco/v3.0/ids/c2dd35c9d0aaf0ba6ad0791320f99dfc/redirect
+toolchainUrl.MAC_OS.X86_64=https\://api.foojay.io/disco/v3.0/ids/e5810bd7fd1f8a586644409d395a7e55/redirect
+toolchainUrl.UNIX.AARCH64=https\://api.foojay.io/disco/v3.0/ids/cf726b4a1c84b50457225f9bba6d7650/redirect
+toolchainUrl.UNIX.X86_64=https\://api.foojay.io/disco/v3.0/ids/fa1e318c287360478e3c83a9a3ef1007/redirect
+toolchainUrl.WINDOWS.AARCH64=https\://api.foojay.io/disco/v3.0/ids/7b3c4877c0749019e6805bb61e421497/redirect
+toolchainUrl.WINDOWS.X86_64=https\://api.foojay.io/disco/v3.0/ids/d76df094a9cbbabd3b08251f9e61444a/redirect
+toolchainVersion=25
+
+================================================================================
+FILE: gradle/libs.versions.toml
+================================================================================
+[versions]
+agp = "9.5.3"
+coreKtx = "1.19.1"
+junit = "4.13.2"
+junitVersion = "1.3.0"
+espressoCore = "3.7.0"
+lifecycleRuntimeKtx = "2.11.1"
+activityCompose = "1.13.0"
+kotlin = "2.2.10"
+composeBom = "2026.02.01"
+
+[libraries]
+androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
+junit = { group = "junit", name = "junit", version.ref = "junit" }
+androidx-junit = { group = "androidx.test.ext", name = "junit", version.ref = "junitVersion" }
+androidx-espresso-core = { group = "androidx.test.espresso", name = "espresso-core", version.ref = "espressoCore" }
+androidx-lifecycle-runtime-ktx = { group = "androidx.lifecycle", name = "lifecycle-runtime-ktx", version.ref = "lifecycleRuntimeKtx" }
+androidx-activity-compose = { group = "androidx.activity", name = "activity-compose", version.ref = "activityCompose" }
+androidx-compose-bom = { group = "androidx.compose", name = "compose-bom", version.ref = "composeBom" }
+androidx-compose-ui = { group = "androidx.compose.ui", name = "ui" }
+androidx-compose-ui-graphics = { group = "androidx.compose.ui", name = "ui-graphics" }
+androidx-compose-ui-tooling = { group = "androidx.compose.ui", name = "ui-tooling" }
+androidx-compose-ui-tooling-preview = { group = "androidx.compose.ui", name = "ui-tooling-preview" }
+androidx-compose-ui-test-manifest = { group = "androidx.compose.ui", name = "ui-test-manifest" }
+androidx-compose-ui-test-junit4 = { group = "androidx.compose.ui", name = "ui-test-junit4" }
+androidx-compose-material3 = { group = "androidx.compose.material3", name = "material3" }
+androidx-compose-material-icons-core = { group = "androidx.compose.material", name = "material-icons-core" }
+
+[plugins]
+android-application = { id = "com.android.application", version.ref = "agp" }
+kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
+
+================================================================================
+FILE: gradle/wrapper/gradle-wrapper.jar
+================================================================================
+[binary file omitted, 45457 bytes]
+
+================================================================================
+FILE: gradle/wrapper/gradle-wrapper.properties
+================================================================================
+#Fri Dec 11 18:01:20 PST 2026
+distributionBase=GRADLE_USER_HOME
+distributionPath=wrapper/dists
+distributionSha256Sum=bbaeb2fef8710818cf0e261201dab964c572f92b942812df0c3620d62a529a01
+distributionUrl=https\://services.gradle.org/distributions/gradle-9.6.0-bin.zip
+networkTimeout=10000
+validateDistributionUrl=true
+zipStoreBase=GRADLE_USER_HOME
+zipStorePath=wrapper/dists
+
+================================================================================
+FILE: gradle.properties
+================================================================================
+# Project-wide Gradle settings.
+# IDE (e.g. Android Studio) users:
+# Gradle settings configured through the IDE *will override*
+# any settings specified in this file.
+# For more details on how to configure your build environment visit
+# http://www.gradle.org/docs/current/userguide/build_environment.html
+# Specifies the JVM arguments used for the daemon process.
+# The setting is particularly useful for tweaking memory settings.
+org.gradle.jvmargs=-Xmx2048m -XX:+UseParallelGC -Dfile.encoding=UTF-8
+# Enables parallel execution of tasks across decoupled projects. For more details, visit
+# https://developer.android.com/r/tools/gradle-multi-project-decoupled-projects
+org.gradle.parallel=true
+# Enables parallel model fetching during Gradle Sync in Android Studio.
+org.gradle.tooling.parallel=true
+# When enabled, the Configuration Cache allows Gradle to skip the configuration
+# phase entirely if nothing that affects the build configuration (such as build scripts)
+# has changed. Additionally, Gradle applies performance optimizations to task execution.
+org.gradle.configuration-cache=true
+# When enabled, the Gradle build cache saves and reuses task outputs to speed up builds.
+org.gradle.caching=true
+# Kotlin code style for this project: "official" or "obsolete":
+kotlin.code.style=official
+
+================================================================================
+FILE: gradlew
+================================================================================
+#!/bin/sh
+
+#
+# Copyright © 2015 the original authors.
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#      https://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+# SPDX-License-Identifier: Apache-2.0
+#
+
+##############################################################################
+#
+#   Gradle start up script for POSIX generated by Gradle.
+#
+#   Important for running:
+#
+#   (1) You need a POSIX-compliant shell to run this script. If your /bin/sh is
+#       noncompliant, but you have some other compliant shell such as ksh or
+#       bash, then to run this script, type that shell name before the whole
+#       command line, like:
+#
+#           ksh Gradle
+#
+#       Busybox and similar reduced shells will NOT work, because this script
+#       requires all of these POSIX shell features:
+#         * functions;
+#         * expansions «$var», «${var}», «${var:-default}», «${var+SET}»,
+#           «${var#prefix}», «${var%suffix}», and «$( cmd )»;
+#         * compound commands having a testable exit status, especially «case»;
+#         * various built-in commands including «command», «set», and «ulimit».
+#
+#   Important for patching:
+#
+#   (2) This script targets any POSIX shell, so it avoids extensions provided
+#       by Bash, Ksh, etc; in particular arrays are avoided.
+#
+#       The "traditional" practice of packing multiple parameters into a
+#       space-separated string is a well documented source of bugs and security
+#       problems, so this is (mostly) avoided, by progressively accumulating
+#       options in "$@", and eventually passing that to Java.
+#
+#       Where the inherited environment variables (DEFAULT_JVM_OPTS, JAVA_OPTS,
+#       and GRADLE_OPTS) rely on word-splitting, this is performed explicitly;
+#       see the in-line comments for details.
+#
+#       There are tweaks for specific operating systems such as AIX, CygWin,
+#       Darwin, MinGW, and NonStop.
+#
+#   (3) This script is generated from the Groovy template
+#       https://github.com/gradle/gradle/blob/HEAD/platforms/jvm/plugins-application/src/main/resources/org/gradle/api/internal/plugins/unixStartScript.txt
+#       within the Gradle project.
+#
+#       You can find Gradle at https://github.com/gradle/gradle/.
+#
+##############################################################################
+
+# Attempt to set APP_HOME
+
+# Resolve links: $0 may be a link
+app_path=$0
+
+# Need this for daisy-chained symlinks.
+while
+    APP_HOME=${app_path%"${app_path##*/}"}  # leaves a trailing /; empty if no leading path
+    [ -h "$app_path" ]
+do
+    ls=$( ls -ld "$app_path" )
+    link=${ls#*' -> '}
+    case $link in             #(
+      /*)   app_path=$link ;; #(
+      *)    app_path=$APP_HOME$link ;;
+    esac
+done
+
+# This is normally unused
+# shellcheck disable=SC2034
+APP_BASE_NAME=${0##*/}
+# Discard cd standard output in case $CDPATH is set (https://github.com/gradle/gradle/issues/25036)
+APP_HOME=$( cd -P "${APP_HOME:-./}" > /dev/null && printf '%s\n' "$PWD" ) || exit
+
+# Use the maximum available, or set MAX_FD != -1 to use that value.
+MAX_FD=maximum
+
+warn () {
+    echo "$*"
+} >&2
+
+die () {
+    echo
+    echo "$*"
+    echo
+    exit 1
+} >&2
+
+# OS specific support (must be 'true' or 'false').
+cygwin=false
+msys=false
+darwin=false
+nonstop=false
+case "$( uname )" in                #(
+  CYGWIN* )         cygwin=true  ;; #(
+  Darwin* )         darwin=true  ;; #(
+  MSYS* | MINGW* )  msys=true    ;; #(
+  NONSTOP* )        nonstop=true ;;
+esac
+
+CLASSPATH="\\\"\\\""
+
+
+# Determine the Java command to use to start the JVM.
+if [ -n "$JAVA_HOME" ] ; then
+    if [ -x "$JAVA_HOME/jre/sh/java" ] ; then
+        # IBM's JDK on AIX uses strange locations for the executables
+        JAVACMD=$JAVA_HOME/jre/sh/java
+    else
+        JAVACMD=$JAVA_HOME/bin/java
+    fi
+    if [ ! -x "$JAVACMD" ] ; then
+        die "ERROR: JAVA_HOME is set to an invalid directory: $JAVA_HOME
+
+Please set the JAVA_HOME variable in your environment to match the
+location of your Java installation."
+    fi
+else
+    JAVACMD=java
+    if ! command -v java >/dev/null 2>&1
+    then
+        die "ERROR: JAVA_HOME is not set and no 'java' command could be found in your PATH.
+
+Please set the JAVA_HOME variable in your environment to match the
+location of your Java installation."
+    fi
+fi
+
+# Increase the maximum file descriptors if we can.
+if ! "$cygwin" && ! "$darwin" && ! "$nonstop" ; then
+    case $MAX_FD in #(
+      max*)
+        # In POSIX sh, ulimit -H is undefined. That's why the result is checked to see if it worked.
+        # shellcheck disable=SC2039,SC3045
+        MAX_FD=$( ulimit -H -n ) ||
+            warn "Could not query maximum file descriptor limit"
+    esac
+    case $MAX_FD in  #(
+      '' | soft) :;; #(
+      *)
+        # In POSIX sh, ulimit -n is undefined. That's why the result is checked to see if it worked.
+        # shellcheck disable=SC2039,SC3045
+        ulimit -n "$MAX_FD" ||
+            warn "Could not set maximum file descriptor limit to $MAX_FD"
+    esac
+fi
+
+# Collect all arguments for the java command, stacking in reverse order:
+#   * args from the command line
+#   * the main class name
+#   * -classpath
+#   * -D...appname settings
+#   * --module-path (only if needed)
+#   * DEFAULT_JVM_OPTS, JAVA_OPTS, and GRADLE_OPTS environment variables.
+
+# For Cygwin or MSYS, switch paths to Windows format before running java
+if "$cygwin" || "$msys" ; then
+    APP_HOME=$( cygpath --path --mixed "$APP_HOME" )
+    CLASSPATH=$( cygpath --path --mixed "$CLASSPATH" )
+
+    JAVACMD=$( cygpath --unix "$JAVACMD" )
+
+    # Now convert the arguments - kludge to limit ourselves to /bin/sh
+    for arg do
+        if
+            case $arg in                                #(
+              -*)   false ;;                            # don't mess with options #(
+              /?*)  t=${arg#/} t=/${t%%/*}              # looks like a POSIX filepath
+                    [ -e "$t" ] ;;                      #(
+              *)    false ;;
+            esac
+        then
+            arg=$( cygpath --path --ignore --mixed "$arg" )
+        fi
+        # Roll the args list around exactly as many times as the number of
+        # args, so each arg winds up back in the position where it started, but
+        # possibly modified.
+        #
+        # NB: a `for` loop captures its iteration list before it begins, so
+        # changing the positional parameters here affects neither the number of
+        # iterations, nor the values presented in `arg`.
+        shift                   # remove old arg
+        set -- "$@" "$arg"      # push replacement arg
+    done
+fi
+
+
+# Add default JVM options here. You can also use JAVA_OPTS and GRADLE_OPTS to pass JVM options to this script.
+DEFAULT_JVM_OPTS='"-Xmx64m" "-Xms64m"'
+
+# Collect all arguments for the java command:
+#   * DEFAULT_JVM_OPTS, JAVA_OPTS, and optsEnvironmentVar are not allowed to contain shell fragments,
+#     and any embedded shellness will be escaped.
+#   * For example: A user cannot expect ${Hostname} to be expanded, as it is an environment variable and will be
+#     treated as '${Hostname}' itself on the command line.
+
+set -- \
+        "-Dorg.gradle.appname=$APP_BASE_NAME" \
+        -classpath "$CLASSPATH" \
+        -jar "$APP_HOME/gradle/wrapper/gradle-wrapper.jar" \
+        "$@"
+
+# Stop when "xargs" is not available.
+if ! command -v xargs >/dev/null 2>&1
+then
+    die "xargs is not available"
+fi
+
+# Use "xargs" to parse quoted args.
+#
+# With -n1 it outputs one arg per line, with the quotes and backslashes removed.
+#
+# In Bash we could simply go:
+#
+#   readarray ARGS < <( xargs -n1 <<<"$var" ) &&
+#   set -- "${ARGS[@]}" "$@"
+#
+# but POSIX shell has neither arrays nor command substitution, so instead we
+# post-process each arg (as a line of input to sed) to backslash-escape any
+# character that might be a shell metacharacter, then use eval to reverse
+# that process (while maintaining the separation between arguments), and wrap
+# the whole thing up as a single "set" statement.
+#
+# This will of course break if any of these variables contains a newline or
+# an unmatched quote.
+#
+
+eval "set -- $(
+        printf '%s\n' "$DEFAULT_JVM_OPTS $JAVA_OPTS $GRADLE_OPTS" |
+        xargs -n1 |
+        sed ' s~[^-[:alnum:]+,./:=@_]~\\&~g; ' |
+        tr '\n' ' '
+    )" '"$@"'
+
+exec "$JAVACMD" "$@"
+
+================================================================================
+FILE: gradlew.bat
+================================================================================
+@rem
+@rem Copyright 2015 the original author or authors.
+@rem
+@rem Licensed under the Apache License, Version 2.0 (the "License");
+@rem you may not use this file except in compliance with the License.
+@rem You may obtain a copy of the License at
+@rem
+@rem      https://www.apache.org/licenses/LICENSE-2.0
+@rem
+@rem Unless required by applicable law or agreed to in writing, software
+@rem distributed under the License is distributed on an "AS IS" BASIS,
+@rem WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+@rem See the License for the specific language governing permissions and
+@rem limitations under the License.
+@rem
+@rem SPDX-License-Identifier: Apache-2.0
+@rem
+
+@if "%DEBUG%"=="" @echo off
+@rem ##########################################################################
+@rem
+@rem  Gradle startup script for Windows
+@rem
+@rem ##########################################################################
+
+@rem Set local scope for the variables with windows NT shell
+if "%OS%"=="Windows_NT" setlocal
+
+set DIRNAME=%~dp0
+if "%DIRNAME%"=="" set DIRNAME=.
+@rem This is normally unused
+set APP_BASE_NAME=%~n0
+set APP_HOME=%DIRNAME%
+
+@rem Resolve any "." and ".." in APP_HOME to make it shorter.
+for %%i in ("%APP_HOME%") do set APP_HOME=%%~fi
+
+@rem Add default JVM options here. You can also use JAVA_OPTS and GRADLE_OPTS to pass JVM options to this script.
+set DEFAULT_JVM_OPTS="-Xmx64m" "-Xms64m"
+
+@rem Find java.exe
+if defined JAVA_HOME goto findJavaFromJavaHome
+
+set JAVA_EXE=java.exe
+%JAVA_EXE% -version >NUL 2>&1
+if %ERRORLEVEL% equ 0 goto execute
+
+echo. 1>&2
+echo ERROR: JAVA_HOME is not set and no 'java' command could be found in your PATH. 1>&2
+echo. 1>&2
+echo Please set the JAVA_HOME variable in your environment to match the 1>&2
+echo location of your Java installation. 1>&2
+
+goto fail
+
+:findJavaFromJavaHome
+set JAVA_HOME=%JAVA_HOME:"=%
+set JAVA_EXE=%JAVA_HOME%/bin/java.exe
+
+if exist "%JAVA_EXE%" goto execute
+
+echo. 1>&2
+echo ERROR: JAVA_HOME is set to an invalid directory: %JAVA_HOME% 1>&2
+echo. 1>&2
+echo Please set the JAVA_HOME variable in your environment to match the 1>&2
+echo location of your Java installation. 1>&2
+
+goto fail
+
+:execute
+@rem Setup the command line
+
+set CLASSPATH=
+
+
+@rem Execute Gradle
+"%JAVA_EXE%" %DEFAULT_JVM_OPTS% %JAVA_OPTS% %GRADLE_OPTS% "-Dorg.gradle.appname=%APP_BASE_NAME%" -classpath "%CLASSPATH%" -jar "%APP_HOME%\gradle\wrapper\gradle-wrapper.jar" %*
+
+:end
+@rem End local scope for the variables with windows NT shell
+if %ERRORLEVEL% equ 0 goto mainEnd
+
+:fail
+rem Set variable GRADLE_EXIT_CONSOLE if you need the _script_ return code instead of
+rem the _cmd.exe /c_ return code!
+set EXIT_CODE=%ERRORLEVEL%
+if %EXIT_CODE% equ 0 set EXIT_CODE=1
+if not ""=="%GRADLE_EXIT_CONSOLE%" exit %EXIT_CODE%
+exit /b %EXIT_CODE%
+
+:mainEnd
+if "%OS%"=="Windows_NT" endlocal
+
+:omega
+
+================================================================================
+FILE: local.properties
+================================================================================
+## This file is automatically generated by Android Studio.
+# Do not modify this file -- YOUR CHANGES WILL BE ERASED!
+#
+# This file should *NOT* be checked into Version Control Systems,
+# as it contains information specific to your local configuration.
+#
+# Location of the SDK. This is only used by Gradle.
+# For customization when using a Version Control System, please read the
+# header note.
+sdk.dir=/Users/kingshake/Library/Android/sdk
+
+================================================================================
+FILE: settings.gradle.kts
+================================================================================
+pluginManagement {
+    repositories {
+        google {
+            content {
+                includeGroupByRegex("com\\.android.*")
+                includeGroupByRegex("com\\.google.*")
+                includeGroupByRegex("androidx.*")
+            }
+        }
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+plugins {
+    id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0"
+}
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+
+rootProject.name = "X5AutoAccept"
+include(":app")
+

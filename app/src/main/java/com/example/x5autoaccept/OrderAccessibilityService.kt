@@ -96,6 +96,9 @@ class OrderAccessibilityService : AccessibilityService() {
             handler.postDelayed({
                 val clicked = clickAcceptButton()
                 if (clicked) {
+                    if (AppPrefs.isSoundOnAccept(context)) {
+                        SoundAlertHelper.playAcceptSound(context)
+                    }
                     android.util.Log.d("X5AutoAccept", "ТЕСТ (принят): $displayAddress")
                     if (AppPrefs.isAutoLockAfterAction(context)) {
                         handler.postDelayed({
@@ -155,6 +158,9 @@ class OrderAccessibilityService : AccessibilityService() {
                     val distanceText = String.format(java.util.Locale.US, "%.2f", distanceKm)
                     val limitText = String.format(java.util.Locale.US, "%.1f", maxDistanceKm)
                     if (clicked) {
+                        if (AppPrefs.isSoundOnAccept(context)) {
+                            SoundAlertHelper.playAcceptSound(context)
+                        }
                         val suffix = if (distanceResult.usedFallback) " ~" else ""
                         android.util.Log.d("X5AutoAccept", "Принят (путь $distanceText км$suffix <= $limitText км): $displayAddress")
                         if (AppPrefs.isAutoLockAfterAction(context)) {
@@ -191,6 +197,9 @@ class OrderAccessibilityService : AccessibilityService() {
             handler.postDelayed({
                 val clicked = clickAcceptButton()
                 if (clicked) {
+                    if (AppPrefs.isSoundOnAccept(context)) {
+                        SoundAlertHelper.playAcceptSound(context)
+                    }
                     android.util.Log.d("X5AutoAccept", "Принят: $displayAddress")
                     if (AppPrefs.isAutoLockAfterAction(context)) {
                         handler.postDelayed({

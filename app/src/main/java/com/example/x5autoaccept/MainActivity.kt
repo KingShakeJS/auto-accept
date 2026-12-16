@@ -5,6 +5,8 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.RingtoneManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
@@ -160,12 +162,35 @@ private fun MainScreen(
     var fineLocationGranted by remember { mutableStateOf(hasFineLocationPermission(context)) }
     var backgroundLocationGranted by remember { mutableStateOf(hasBackgroundLocationPermission(context)) }
     var permissionsExpanded by remember { mutableStateOf(false) }
+    var soundOnAccept by remember { mutableStateOf(AppPrefs.isSoundOnAccept(context)) }
+    var soundType by remember { mutableStateOf(AppPrefs.getSoundType(context)) }
+    var customSoundName by remember { mutableStateOf(AppPrefs.getCustomSoundName(context)) }
 
     val locationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
     ) {
         fineLocationGranted = hasFineLocationPermission(context)
         backgroundLocationGranted = hasBackgroundLocationPermission(context)
+    }
+    val ringtonePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == android.app.Activity.RESULT_OK) {
+            val pickedUri = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                result.data?.getParcelableExtra(RingtoneManager.EXTRA_RINGTONE_PICKED_URI, Uri::class.java)
+            } else {
+                @Suppress("DEPRECATION")
+                result.data?.getParcelableExtra(RingtoneManager.EXTRA_RINGTONE_PICKED_URI)
+            }
+            if (pickedUri != null) {
+                val title = RingtoneManager.getRingtone(context, pickedUri)?.getTitle(context).orEmpty().ifBlank { "Своя мелодия" }
+                AppPrefs.setCustomSoundUri(context, pickedUri.toString())
+                AppPrefs.setCustomSoundName(context, title)
+                AppPrefs.setSoundType(context, AppPrefs.SOUND_TYPE_CUSTOM_URI)
+                customSoundName = title
+                soundType = AppPrefs.SOUND_TYPE_CUSTOM_URI
+            }
+        }
     }
 
     fun refreshState() {
@@ -181,6 +206,9 @@ private fun MainScreen(
         notificationEnabled = isNotificationListenerEnabled(context)
         fineLocationGranted = hasFineLocationPermission(context)
         backgroundLocationGranted = hasBackgroundLocationPermission(context)
+        soundOnAccept = AppPrefs.isSoundOnAccept(context)
+        soundType = AppPrefs.getSoundType(context)
+        customSoundName = AppPrefs.getCustomSoundName(context)
     }
 
     DisposableEffect(lifecycleOwner) {
@@ -269,6 +297,33 @@ private fun MainScreen(
                     acceptAllTestMode = checked
                     AppPrefs.setAcceptAllTestMode(context, checked)
                 },
+                soundOnAccept = soundOnAccept,
+                onSoundOnAcceptChange = { checked ->
+                    soundOnAccept = checked
+                    AppPrefs.setSoundOnAccept(context, checked)
+                },
+                soundType = soundType,
+                customSoundName = customSoundName,
+                onSoundTypeSelect = { type ->
+                    soundType = type
+                    AppPrefs.setSoundType(context, type)
+                },
+                onPickCustomSound = {
+                    val intent = Intent(RingtoneManager.ACTION_RINGTONE_PICKER).apply {
+                        putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_ALARM or RingtoneManager.TYPE_NOTIFICATION)
+                        putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, "Выберите сигнал")
+                        putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false)
+                        putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
+                        AppPrefs.getCustomSoundUri(context)?.let { uriString ->
+                            runCatching { Uri.parse(uriString) }.getOrNull()?.let {
+                                putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, it)
+                            }
+                        }
+                    }
+                    ringtonePickerLauncher.launch(intent)
+                },
+                onTestSound = { SoundAlertHelper.playAcceptSound(context) },
+                onStopSound = { SoundAlertHelper.stopSound() },
                 filterMode = filterMode,
                 onFilterModeChange = { mode ->
                     filterMode = mode
@@ -337,6 +392,14 @@ private fun MainSettingsScreen(
     onAutoLockAfterActionChange: (Boolean) -> Unit,
     acceptAllTestMode: Boolean,
     onAcceptAllTestModeChange: (Boolean) -> Unit,
+    soundOnAccept: Boolean,
+    onSoundOnAcceptChange: (Boolean) -> Unit,
+    soundType: String,
+    customSoundName: String,
+    onSoundTypeSelect: (String) -> Unit,
+    onPickCustomSound: () -> Unit,
+    onTestSound: () -> Unit,
+    onStopSound: () -> Unit,
     filterMode: String,
     onFilterModeChange: (String) -> Unit,
     maxDistanceInput: String,
@@ -549,6 +612,51 @@ private fun MainSettingsScreen(
                     }
 
                     HorizontalDivider()
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(text = "Звук при принятии заказа", style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                text = if (soundOnAccept) "Включён" else "Выключен",
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                        Switch(
+                            checked = soundOnAccept,
+                            onCheckedChange = onSoundOnAcceptChange,
+                            colors = accentSwitchColors
+                        )
+                    }
+                    if (soundOnAccept) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            SoundChoiceChip("По умолчанию", soundType == AppPrefs.SOUND_TYPE_DEFAULT_10S, Modifier.weight(1f)) {
+                                onSoundTypeSelect(AppPrefs.SOUND_TYPE_DEFAULT_10S)
+                            }
+                            SoundChoiceChip("Своя мелодия", soundType == AppPrefs.SOUND_TYPE_CUSTOM_URI, Modifier.weight(1f)) {
+                                onSoundTypeSelect(AppPrefs.SOUND_TYPE_CUSTOM_URI)
+                            }
+                        }
+                        if (soundType == AppPrefs.SOUND_TYPE_CUSTOM_URI) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            OutlinedButton(onClick = onPickCustomSound, modifier = Modifier.fillMaxWidth()) {
+                                Text("Мелодия: $customSoundName", maxLines = 1)
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                            OutlinedButton(onClick = onStopSound, modifier = Modifier.weight(1f)) {
+                                Text("Стоп")
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Button(onClick = onTestSound, modifier = Modifier.weight(1f)) {
+                                Text("Проверить")
+                            }
+                        }
+                    }
+
+                    HorizontalDivider()
                     Text(text = "Режим фильтрации", style = MaterialTheme.typography.titleSmall)
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         RadioButton(
@@ -663,6 +771,30 @@ private fun MainSettingsScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SoundChoiceChip(
+    label: String,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    OutlinedButton(
+        onClick = onClick,
+        modifier = modifier,
+        shape = RoundedCornerShape(12.dp),
+        border = BorderStroke(
+            1.dp,
+            if (selected) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.outline
+        ),
+        colors = ButtonDefaults.outlinedButtonColors(
+            containerColor = if (selected) MaterialTheme.colorScheme.secondary.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surface,
+            contentColor = if (selected) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurface
+        )
+    ) {
+        Text(label, maxLines = 1)
     }
 }
 
